@@ -130,12 +130,12 @@ class OverconvergentDVCocycle(SageObject):
         does not hold, so that :meth:`improve` falls back to the multiplicative
         iteration.
         """
+        from darmonpoints.cohomology_arithmetic import _accumulate_products
         from darmonpoints.meromorphic import MeromorphicIntegerArithmetic
         from darmonpoints.moments import (
             divexact_inplace,
             filtration_valuation,
             filtration_weighted_valuation,
-            moebius_moment_accumulate_scaled,
             reduce_scaled_matrix,
             scaled_matvec,
         )
@@ -194,20 +194,17 @@ class OverconvergentDVCocycle(SageObject):
                     key = g if h is None else g * h
                     targets = contributions.setdefault(key, {})
                     targets[i, j] = targets.get((i, j), 0) + sign
-        Ut = matrix(ZZ, ng * n, ng * n)
-        bar = _ProgressBar(len(contributions), "Building Up matrix")
+        products = []
         for x, targets in contributions.items():
-            bar.step()
-            a, b, cc, d = (
-                ZZ(o.lift() if hasattr(o, "lift") else o) % N
-                for o in G.embed(x.quaternion_rep, n).adjugate().list()
-            )
-            for (i, j), coeff in targets.items():
-                if coeff != 0:
-                    moebius_moment_accumulate_scaled(
-                        Ut, i * n, j * n, coeff, a, b, cc, d, p, n, n
-                    )
-        bar.done()
+            targets = [(i * n, j * n, c) for (i, j), c in targets.items() if c != 0]
+            if targets:
+                abcd = tuple(
+                    ZZ(o.lift() if hasattr(o, "lift") else o) % N
+                    for o in G.embed(x.quaternion_rep, n).adjugate().list()
+                )
+                products.append(abcd + (targets,))
+        Ut = matrix(ZZ, ng * n, ng * n)
+        _accumulate_products(Ut, products, p, n, n, True, True)
         U = Ut.transpose()
         del Ut
         reduce_scaled_matrix(U, p, n, n)

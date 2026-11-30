@@ -890,6 +890,38 @@ class CohArbitrary(CohomologyGroup):
 ##=================================================================================
 
 
+def _accumulate_products(U, products, p, n, depth, scaled, progress_bar=False):
+    r"""
+    Add to ``U`` the (scaled, if ``scaled``) moment matrices of the products
+    ``(a, b, c, d, targets)``, each one to the blocks ``(r0, c0)`` of its
+    ``targets`` ``(r0, c0, coeff)``, multiplied by ``coeff``.
+
+    The scaled matrices are computed in parallel (see
+    :func:`darmonpoints.moments.moebius_moment_accumulate_scaled_many`), in
+    chunks to show the progress.
+    """
+    from .moments import (
+        get_num_threads,
+        moebius_moment_accumulate,
+        moebius_moment_accumulate_scaled_many,
+    )
+
+    bar = _ProgressBar(len(products), "Building Up matrix", progress_bar)
+    if scaled:
+        chunk = max(16 * get_num_threads(), len(products) // 50, 1)
+        for i in range(0, len(products), chunk):
+            bar.step(len(products[i : i + chunk]))
+            moebius_moment_accumulate_scaled_many(
+                U, products[i : i + chunk], p, n, depth
+            )
+    else:
+        for a, b, c, d, targets in products:
+            bar.step()
+            for r0, c0, coeff in targets:
+                moebius_moment_accumulate(U, r0, c0, coeff, a, b, c, d, p, n, depth)
+    bar.done()
+
+
 class ArithCohOverconvergent(ArithCoh):
     def __init__(self, G, base, use_ps_dists=False):
         self._overconvergent = 1
@@ -1074,16 +1106,7 @@ class ArithCohOverconvergent(ArithCoh):
         `m + m' \geq N`. This has about a sixth of the digits of `U`. It is
         applied with :func:`darmonpoints.moments.scaled_matvec`.
         """
-        from .moments import (
-            add_block_scaled,
-            moebius_moment_accumulate,
-            moebius_moment_accumulate_scaled,
-            reduce_scaled_matrix,
-        )
-
-        accumulate = (
-            moebius_moment_accumulate_scaled if scaled else moebius_moment_accumulate
-        )
+        from .moments import reduce_scaled_matrix
 
         V = self.coefficient_module()
         G = self.group()
@@ -1111,22 +1134,15 @@ class ArithCohOverconvergent(ArithCoh):
                     for h, coeff in A.monomial_coefficients(copy=False).items():
                         targets = contributions.setdefault((k, h), {})
                         targets[j, i] = targets.get((j, i), 0) + coeff
-        bar = _ProgressBar(len(contributions), "Building Up matrix", progress_bar)
+        products = []
         for (k, h), targets in contributions.items():
-            bar.step()
-            targets = [(ji, c) for ji, c in targets.items() if c != 0]
-            if not targets:
-                continue
-            a, b, c, d = (ZZ(o) % N for o in (local_s[k] * h.matrix()).list())
-            if len(targets) == 1 or not scaled:
-                for (j, i), coeff in targets:
-                    accumulate(U, j * depth, i * depth, coeff, a, b, c, d, p, n, depth)
-            else:
-                S = matrix(ZZ, depth, depth)
-                accumulate(S, 0, 0, 1, a, b, c, d, p, n, depth)
-                for (j, i), coeff in targets:
-                    add_block_scaled(U, j * depth, i * depth, coeff, S, n, depth)
-        bar.done()
+            targets = [
+                (j * depth, i * depth, c) for (j, i), c in targets.items() if c != 0
+            ]
+            if targets:
+                abcd = tuple(ZZ(o) % N for o in (local_s[k] * h.matrix()).list())
+                products.append(abcd + (targets,))
+        _accumulate_products(U, products, p, n, depth, scaled, progress_bar)
         if scaled:
             reduce_scaled_matrix(U, p, n, depth)
             return U

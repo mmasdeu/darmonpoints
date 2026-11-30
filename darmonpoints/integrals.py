@@ -349,19 +349,30 @@ def _fast_pairing_data(G, cocycle, Cp, prec):
             unit = ZZ(m) // p**e
             cf.append(ZZ(mom[m].lift()) * p ** (m - e) * unit.inverse_mod(N) % N)
         polys.append((cf, Cp(ZZ(mom[0].lift()))))
-    acc = [
-        dict(logc0=Cp(0), unit=[ZZ(1)] + [ZZ(0)] * (O.d - 1), points=[], weights=[])
-        for _ in polys
-    ]
-    return dict(H=H, O=O, p=p, N=N, d=O.d, t0=t0, t1=t1, polys=polys, local={}, acc=acc)
+    acc = [dict(c0=Cp(1), tasks=[]) for _ in polys]
+    return dict(
+        H=H,
+        O=O,
+        p=p,
+        N=N,
+        d=O.d,
+        t0=t0,
+        t1=t1,
+        polys=polys,
+        local={},
+        acc=acc,
+        divisors=[],
+    )
 
 
-def _collect_pairing_points(G, cocycle, g, h, xs, logc0, data):
+def _collect_pairing_points(G, cocycle, g, h, xs, c0, data):
     r"""
     Record the contribution to the integral of the pairing of the series
     `\log(c_0) + \sum_P n_P \log(1 - x_P z)` with the moments of
     ``cocycle.evaluate(g, h)``, without computing these moments (it is
-    finished by :func:`_finish_pairing`).
+    finished by :func:`_finish_pairing`). The unit `c_0` is given, and only
+    the product of its powers is kept, so that only one logarithm is
+    computed for each generator.
 
     The value is `hp \cdot \sum_i \partial_i(w) c(\gamma_i)` (see
     ``ArithCohElement.evaluate``), a sum of terms `M(x) c(\gamma_i)` for
@@ -377,13 +388,14 @@ def _collect_pairing_points(G, cocycle, g, h, xs, logc0, data):
         \qquad y_P = \frac{a x_P - c}{d - b x_P},
 
     for `x = [[a, b], [c, d]]`. So, for each generator `\gamma_i`, only the
-    constant term and the points `y_P / p` (with their weights) are recorded.
+    matrices `x` (with their coefficients) are recorded: the points
+    `y_P / p` and the constant terms are computed by :func:`_finish_pairing`.
     """
     H = data["H"]
     O, p, N = data["O"], data["p"], data["N"]
     S = H.S_arithgroup()
     Gpn = H.group()
-    K = logc0.parent()
+    K = c0.parent()
     try:
         gq = g.quaternion_rep
     except AttributeError:
@@ -393,13 +405,13 @@ def _collect_pairing_points(G, cocycle, g, h, xs, logc0, data):
     newg = S.reduce_in_amalgam(he * gq, return_word=False)
     x = newg if newg.parent() is Gpn else Gpn(newg)
     fgrad = H.fox_gradient(tuple(x.word_rep))
-    from .moments import mobius_transform_points
-
     Mh = Gpn(hp).matrix()
     local = data["local"]
-    d, t0, t1 = data["d"], data["t0"], data["t1"]
     xcoords = [[o % N for o in O.coords(xP)] for xP, _ in xs]
     ns = [ZZ(nP) for _, nP in xs]
+    divisors = data["divisors"]
+    kdiv = len(divisors)
+    divisors.append((xcoords, ns))
     for i, A in enumerate(fgrad):
         mono = A.monomial_coefficients(copy=False)
         if not mono:
@@ -415,24 +427,9 @@ def _collect_pairing_points(G, cocycle, g, h, xs, logc0, data):
                 Mg = local[gp] = gp.matrix()
             a, b, c, dd = (ZZ(o.lift()) % N for o in (Mh * Mg).list())
             asum += coeff
-            pts, ws, u = mobius_transform_points(
-                a, b, c, dd, xcoords, ns, ZZ(coeff), p, N, t0, t1, d
-            )
-            acc["points"].extend(pts)
-            acc["weights"].extend(ws)
-            acc["unit"] = _ok_mul(acc["unit"], u, N, d, t0, t1)
-        acc["logc0"] += asum * logc0
-
-
-def _ok_mul(x, y, N, d, t0, t1):
-    r"""
-    Product of the coordinates ``x`` and ``y`` in `\ZZ[g]/(g^2 - t_1 g - t_0)`
-    (``d = 2``) or `\ZZ` (``d = 1``), modulo ``N``.
-    """
-    if d == 1:
-        return [x[0] * y[0] % N]
-    w = x[1] * y[1]
-    return [(x[0] * y[0] + t0 * w) % N, (x[0] * y[1] + x[1] * y[0] + t1 * w) % N]
+            acc["tasks"].append((a, b, c, dd, ZZ(coeff), kdiv))
+        if asum != 0:
+            acc["c0"] *= c0**asum
 
 
 def _power_sums(points, weights, n, N, d, t0, t1):
@@ -441,80 +438,79 @@ def _power_sums(points, weights, n, N, d, t0, t1):
     `\sum_k w_k y_k^m` for `0 \leq m < n`, modulo ``N``, for points `y_k` of
     `\ZZ[g]/(g^2 - t_1 g - t_0)` (``d = 2``) or `\ZZ` (``d = 1``).
 
-    They are the coefficients of `\sum_k w_k / (1 - y_k T)`, which is computed
-    by adding the fractions in pairs (a product tree), truncating at `T^n`,
-    and expanding the final fraction.
+    The repeated points are merged, and the points are grouped by weight (there
+    are few different weights), so that
+    :func:`darmonpoints.moments.power_sums_by_class` only needs one product
+    tree for each weight, with one product of series per node.
 
     EXAMPLES::
 
         sage: from darmonpoints.integrals import _power_sums
-        sage: _power_sums([[2], [3]], [1, 5], 4, 1000, 1, 0, 0)
-        [[6, 17, 49, 143]]
-        sage: [2^m + 5 * 3^m for m in range(4)]
-        [6, 17, 49, 143]
+        sage: _power_sums([[2], [3], [2]], [1, 5, -3], 4, 1000, 1, 0, 0)
+        [[3, 11, 37, 119]]
+        sage: [-2 * 2^m + 5 * 3^m for m in range(4)]
+        [3, 11, 37, 119]
     """
-    R = PolynomialRing(ZZ, "T")
-    T = R.gen()
+    from .moments import power_sums_by_class
 
-    def red(P):
-        return [f.truncate(n) % N for f in P]
+    return power_sums_by_class(_weight_classes(points, weights), n, N, t0, t1, d)
 
-    def mul(A, B):
-        if d == 1:
-            return red([A[0]._mul_trunc_(B[0], n)])
-        p00 = A[0]._mul_trunc_(B[0], n)
-        p11 = A[1]._mul_trunc_(B[1], n)
-        p01 = A[0]._mul_trunc_(B[1], n) + A[1]._mul_trunc_(B[0], n)
-        return red([p00 + t0 * p11, p01 + t1 * p11])
 
-    def add(A, B):
-        return red([a + b for a, b in zip(A, B)])
+def _weight_classes(points, weights):
+    r"""
+    The list of pairs ``(w, points)``: the points of weight ``w``, after
+    merging the repeated points (adding their weights) and dropping those of
+    weight zero.
 
-    from .moments import chunk_fractions
+    EXAMPLES::
 
-    one = [R.one()] + [R.zero()] * (d - 1)
-    if not points:
-        return [[ZZ(0)] * n for _ in range(d)]
-    # Leaves: the fractions of chunks of points, computed in C
-    nodes = [
-        ([R(c) for c in num], [R(c) for c in den])
-        for num, den in chunk_fractions(points, weights, 32, n, N, t0, t1, d)
-    ]
-    while len(nodes) > 1:
-        new = []
-        for k in range(0, len(nodes) - 1, 2):
-            (N1, D1), (N2, D2) = nodes[k], nodes[k + 1]
-            new.append((add(mul(N1, D2), mul(N2, D1)), mul(D1, D2)))
-        if len(nodes) % 2:
-            new.append(nodes[-1])
-        nodes = new
-    num, den = nodes[0]
-    # Inverse of den (whose constant term is 1) by Newton's method
-    inv = one
-    prec = 1
-    while prec < n:
-        prec = min(2 * prec, n)
-        e = mul(den, inv)
-        e = [-f for f in e]
-        e[0] += 2
-        inv = mul(inv, e)
-    S = mul(num, inv)
-    return [f.padded_list(n) for f in S]
+        sage: from darmonpoints.integrals import _weight_classes
+        sage: _weight_classes([[2], [3], [2], [4]], [1, 5, -1, 5])
+        [(5, [(3,), (4,)])]
+    """
+    merged = {}
+    for y, w in zip(points, weights):
+        key = tuple(y)
+        merged[key] = merged.get(key, 0) + w
+    classes = {}
+    for y, w in merged.items():
+        if w != 0:
+            classes.setdefault(w, []).append(y)
+    return list(classes.items())
 
 
 def _finish_pairing(data):
     r"""
     The sum of the pairings recorded by :func:`_collect_pairing_points`.
     """
+    from .moments import mobius_transform_points_many, power_sums_many
+
     O, p, N, d = data["O"], data["p"], data["N"], data["d"]
+    t0, t1 = data["t0"], data["t1"]
+    # The transformed points of each generator, grouped by weight, and then
+    # all the power sums at once (with more work to share among threads)
+    problems = []
+    units = []
+    for acc in data["acc"]:
+        points, weights, u = mobius_transform_points_many(
+            acc["tasks"], data["divisors"], p, N, t0, t1, d
+        )
+        problems.append(_weight_classes(points, weights))
+        units.append(u)
+    lengths = set(len(cf) for cf, _ in data["polys"])
+    if len(lengths) == 1:
+        sums = power_sums_many(problems, lengths.pop(), N, t0, t1, d)
+    else:
+        sums = [
+            power_sums_many([prob], len(cf), N, t0, t1, d)[0]
+            for prob, (cf, _) in zip(problems, data["polys"])
+        ]
     total = None
-    for (cf, v0), acc in zip(data["polys"], data["acc"]):
+    for (cf, v0), acc, S, u in zip(data["polys"], data["acc"], sums, units):
         K = v0.parent()
-        n = len(cf)
-        S = _power_sums(acc["points"], acc["weights"], n, N, d, data["t0"], data["t1"])
         coords = [sum(c * s for c, s in zip(cf[1:], Sr[1:])) % N for Sr in S]
-        unit = O.element(acc["unit"], K.precision_cap())
-        val = (acc["logc0"] + unit.log(0)) * v0 - O.element(coords, K.precision_cap())
+        unit = O.element(u, K.precision_cap())
+        val = (acc["c0"] * unit).log(0) * v0 - O.element(coords, K.precision_cap())
         total = val if total is None else total + val
     return total
 
@@ -564,7 +560,7 @@ def integrate_H1(
             if fast is not None:
                 if rev:
                     raise NotImplementedError("reversed edges")
-                _collect_pairing_points(G, cocycle, g, h, xs, c0unit.log(0), fast)
+                _collect_pairing_points(G, cocycle, g, h, xs, c0unit, fast)
                 newresadd = 0
             else:
                 mu = cocycle.evaluate(g, h, at_identity=G.use_shapiro())

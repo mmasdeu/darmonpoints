@@ -2690,13 +2690,13 @@ class _ProgressBar:
                 "%s (%s/%s)" % (self._msg, self._count, self._total),
             )
 
-    def step(self):
+    def step(self, k=1):
         r"""
-        Call at the beginning of each step.
+        Call at the beginning of each step (or of each group of ``k`` steps).
         """
         if self._show:
             self._draw()
-            self._count += 1
+            self._count += k
 
     def done(self):
         r"""
