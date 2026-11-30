@@ -23,9 +23,9 @@ from sage.modules.free_module_element import FreeModuleElement_generic_dense
 from sage.modules.free_module_element import free_module_element as vector
 from sage.modules.module import Module
 from sage.modules.vector_integer_dense import Vector_integer_dense
-from sage.rings.integer import Integer
 from sage.rings.finite_rings.integer_mod_ring import Zmod
 from sage.rings.infinity import Infinity
+from sage.rings.integer import Integer
 from sage.rings.integer_ring import ZZ
 from sage.rings.padics.factory import Zp, ZpCA
 from sage.rings.padics.padic_generic import pAdicGeneric
@@ -40,6 +40,12 @@ from sage.structure.sage_object import load, save
 from sage.structure.unique_representation import UniqueRepresentation
 
 ##===========================================================================================
+
+
+try:
+    from .moments import moebius_moment_matrix
+except ImportError:  # the compiled extension is not available
+    moebius_moment_matrix = None
 
 
 class left_ps_adjuster(Sigma0ActionAdjuster):
@@ -714,7 +720,7 @@ class BianchiDistributions(Module, UniqueRepresentation):
         """
         X, Y = self._repr_R.gens()
         if isinstance(n, tuple):
-            (i, j) = n
+            i, j = n
         else:
             i, j = self._ij[n]
         return X**i * Y**j
@@ -836,10 +842,27 @@ class BianchiDistributions(Module, UniqueRepresentation):
         r"""
         The depth x depth integer matrix A (modulo p^(depth-1)) with A[i][l]
         the coefficient of x^l in ((b + d x)/(a + c x))^i, where
-        ``abcd = (a, b, c, d)``.
+        ``abcd = (a, b, c, d)``. It is computed by ``moebius_moment_matrix``
+        (compiled, from ``moments.pyx``) if available, and else in Python.
+
+        EXAMPLES::
+
+            sage: from darmonpoints.ocbianchi import BianchiDistributions
+            sage: D = BianchiDistributions(5, 4)
+            sage: D._one_variable_matrix((1, 2, 5, 3))
+            [  1   0   0   0]
+            [  2 118  35  75]
+            [  4  97  64  60]
+            [  8  41  89 117]
         """
         a, b, c, d = [ZZ(t) for t in abcd]
         depth, N = self._depth, self._pN
+        if moebius_moment_matrix is not None:
+            # FLINT (see moments.pyx)
+            try:
+                return moebius_moment_matrix(d, b, c, a, N, depth) % N
+            except ZeroDivisionError:
+                pass
         P = self._poly_ring
         ainv = ZZ(a).inverse_mod(N)
         q = (-c * ainv) % N

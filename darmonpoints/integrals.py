@@ -7,20 +7,19 @@ from collections import defaultdict
 from itertools import chain, groupby, islice, product, starmap, tee
 from operator import mul
 
-from sage.misc.misc_c import prod
 from sage.arith.misc import algdep
 from sage.misc.misc import cputime
+from sage.misc.misc_c import prod
 from sage.misc.verbose import verbose
 from sage.parallel.decorate import fork, parallel
-from sage.rings.real_mpfr import RR
 from sage.rings.complex_mpfr import ComplexField
+from sage.rings.finite_rings.integer_mod_ring import IntegerModRing as Zmod
 from sage.rings.infinity import Infinity
 from sage.rings.laurent_series_ring import LaurentSeriesRing
+from sage.rings.number_field.number_field import QuadraticField
 from sage.rings.polynomial.polynomial_ring_constructor import PolynomialRing
 from sage.rings.power_series_ring import PowerSeriesRing
-from sage.rings.number_field.number_field import QuadraticField
-from sage.rings.real_mpfr import RealField
-from sage.rings.finite_rings.integer_mod_ring import IntegerModRing as Zmod
+from sage.rings.real_mpfr import RR, RealField
 from sage.structure.sage_object import SageObject
 
 from .limits import find_center, num_evals
@@ -226,6 +225,296 @@ def lift_to_locally_analytic(G, divisor, prec=None, depth=1):
         edgelist = newedgelist
 
 
+def _locally_analytic_data(G, divisor, prec=None, depth=1):
+    r"""
+    The data of :func:`lift_to_locally_analytic`, without building the power
+    series: for each edge, yields ``((h, rev), xs, c0val, c0unit)``, where
+    ``xs`` is the list of pairs ``(x_P, n_P)`` such that the series is
+    `\log(c_0) + \sum_P n_P \log(1 - x_P z)`.
+    """
+    if depth % 2 != 1:
+        raise NotImplementedError("Need to allow for reversed edges.")
+    K = divisor.parent().base_ring()
+    if prec is None:
+        prec = K.precision_cap()
+    p = G.p
+    edgelist = [
+        ((-1) ** (depth + 1), o, QQ(1) / QQ(p + 1)) for o in G.get_covering(depth)
+    ]
+    while len(edgelist) > 0:
+        newedgelist = []
+        for parity, (rev, h), wt in edgelist:
+            assert not rev  # TODO: allow for reversed edges as well
+            a, b, c, d = (K(o) for o in G.embed(h, prec).list())
+            c0unit = K.one()
+            c0val = 0
+            xs = []
+            subdivide = False
+            for P, n in divisor:
+                hp0 = K(a * P + b)
+                x = K(c * P + d) / hp0
+                if x.valuation() <= 0:
+                    subdivide = True
+                    break
+                xs.append((x, QQ(n)))
+                c0unit *= (-hp0).unit_part() ** n
+                c0val += n * hp0.valuation()
+            if subdivide:
+                verbose("Subdividing because (Valuation problem)...")
+                newedgelist.extend(
+                    [
+                        ((-1) ** 2 * parity, o, wt / QQ(p**2))
+                        for o in G.subdivide([(rev, h)], parity, 2)
+                    ]
+                )
+                continue
+            yield ((h, rev), xs, c0val, c0unit)
+        edgelist = newedgelist
+
+
+def _pair_with_moments(K, xs, logc0, moments, prec, inverses):
+    r"""
+    The pairing of `\log(c_0) + \sum_P n_P \log(1 - x_P z)` (truncated at
+    degree ``prec``) with the moments ``moments`` (elements of ``K``), that
+    is `\log(c_0) \mu_0 - \sum_{m \geq 1} (\sum_P n_P x_P^m) \mu_m / m`.
+    """
+    M = min(prec, len(moments) - 1)
+    S = [K.zero()] * (M + 1)
+    for x, n in xs:
+        xpow = K.one()
+        for m in range(1, M + 1):
+            xpow = xpow * x
+            S[m] += n * xpow
+    ans = logc0 * moments[0] if not logc0.is_zero() else K.zero()
+    for m in range(1, M + 1):
+        ans -= S[m] * inverses[m] * moments[m]
+    return ans
+
+
+# Use _collect_pairing_points from this number of moments on (below, it is
+# slower than pairing with the moments; above, it is faster, and it does not
+# need to keep the matrices of moments, which take a lot of memory)
+_FAST_PAIRING_MIN_PREC = 150
+
+
+def _fast_pairing_data(G, cocycle, Cp, prec):
+    r"""
+    The data used by :func:`_pair_cocycle_with_series`, or ``None`` if it
+    does not apply (``cocycle`` must take values in ``OCVn``, without
+    Shapiro's lemma, and ``Cp`` must be `\QQ_p` or a quadratic unramified
+    extension).
+    """
+    from .ocmodule import OCVn
+    from .theta_additive import _ok_coordinates
+
+    try:
+        H = cocycle.parent()
+        V = H.coefficient_module()
+        if not (
+            isinstance(V, OCVn)
+            and not G.use_shapiro()
+            and not H._trivial_action
+            and H._acting_matrix is not None
+        ):
+            return None
+        O = _ok_coordinates(Cp)
+    except (AttributeError, NotImplementedError):
+        return None
+    if O.e != 1 or O.d > 2 or O._kind not in ("Qp", "unramified"):
+        return None
+    p = ZZ(Cp.prime())
+    n = V._depth - 1
+    if n < _FAST_PAIRING_MIN_PREC:
+        # At low precision, the matrices of moments are small and caching
+        # them is faster
+        return None
+    N = p**n
+    if O.d == 2:
+        # g^2 = t1 g + t0
+        f = [ZZ(c.lift()) for c in Cp.defining_polynomial().list()]
+        if f[2] != 1:
+            return None
+        t0, t1 = -f[0], -f[1]
+    else:
+        t0, t1 = 0, 0
+    # f_i(Y) = sum_{m >= 1} v_i[m] p^m / m Y^m, where v_i are the moments of
+    # the value at the i-th generator: then sum_m v_i[m] y^m / m = f_i(y / p)
+    M = min(n, prec)
+    polys = []
+    for v in cocycle.values():
+        mom = v._val.list()
+        cf = [ZZ(0)]
+        for m in range(1, min(M, len(mom) - 1) + 1):
+            e = m.valuation(p) if hasattr(m, "valuation") else ZZ(m).valuation(p)
+            unit = ZZ(m) // p**e
+            cf.append(ZZ(mom[m].lift()) * p ** (m - e) * unit.inverse_mod(N) % N)
+        polys.append((cf, Cp(ZZ(mom[0].lift()))))
+    acc = [dict(c0=Cp(1), tasks=[]) for _ in polys]
+    return dict(
+        H=H,
+        O=O,
+        p=p,
+        N=N,
+        d=O.d,
+        t0=t0,
+        t1=t1,
+        polys=polys,
+        local={},
+        acc=acc,
+        divisors=[],
+    )
+
+
+def _collect_pairing_points(G, cocycle, g, h, xs, c0, data):
+    r"""
+    Record the contribution to the integral of the pairing of the series
+    `\log(c_0) + \sum_P n_P \log(1 - x_P z)` with the moments of
+    ``cocycle.evaluate(g, h)``, without computing these moments (it is
+    finished by :func:`_finish_pairing`). The unit `c_0` is given, and only
+    the product of its powers is kept, so that only one logarithm is
+    computed for each generator.
+
+    The value is `hp \cdot \sum_i \partial_i(w) c(\gamma_i)` (see
+    ``ArithCohElement.evaluate``), a sum of terms `M(x) c(\gamma_i)` for
+    `2 \times 2` matrices `x`. Pairing a series with the moments of `M(x)\mu`
+    is pairing the series composed with the Moebius map of `x` with those of
+    `\mu` (modulo the filtration of overconvergent distributions, which is
+    the precision of the moments anyway), and since `\sum_P n_P = 0` the
+    composed series has the same form:
+
+    .. MATH::
+
+        \log(c_0) + \sum_P n_P \log(1 - x_P b/d) + \sum_P n_P \log(1 - y_P z),
+        \qquad y_P = \frac{a x_P - c}{d - b x_P},
+
+    for `x = [[a, b], [c, d]]`. So, for each generator `\gamma_i`, only the
+    matrices `x` (with their coefficients) are recorded: the points
+    `y_P / p` and the constant terms are computed by :func:`_finish_pairing`.
+    """
+    H = data["H"]
+    O, p, N = data["O"], data["p"], data["N"]
+    S = H.S_arithgroup()
+    Gpn = H.group()
+    K = c0.parent()
+    try:
+        gq = g.quaternion_rep
+    except AttributeError:
+        gq = g
+    hp = S.reduce_in_amalgam(h, return_word=False)
+    he = hp**-1 * h
+    newg = S.reduce_in_amalgam(he * gq, return_word=False)
+    x = newg if newg.parent() is Gpn else Gpn(newg)
+    fgrad = H.fox_gradient(tuple(x.word_rep))
+    Mh = Gpn(hp).matrix()
+    local = data["local"]
+    xcoords = [[o % N for o in O.coords(xP)] for xP, _ in xs]
+    ns = [ZZ(nP) for _, nP in xs]
+    divisors = data["divisors"]
+    kdiv = len(divisors)
+    divisors.append((xcoords, ns))
+    for i, A in enumerate(fgrad):
+        mono = A.monomial_coefficients(copy=False)
+        if not mono:
+            continue
+        acc = data["acc"][i]
+        asum = 0
+        for gp, coeff in mono.items():
+            if coeff == 0:
+                continue
+            try:
+                Mg = local[gp]
+            except KeyError:
+                Mg = local[gp] = gp.matrix()
+            a, b, c, dd = (ZZ(o.lift()) % N for o in (Mh * Mg).list())
+            asum += coeff
+            acc["tasks"].append((a, b, c, dd, ZZ(coeff), kdiv))
+        if asum != 0:
+            acc["c0"] *= c0**asum
+
+
+def _power_sums(points, weights, n, N, d, t0, t1):
+    r"""
+    The coordinates (``d`` lists of length ``n``) of the power sums
+    `\sum_k w_k y_k^m` for `0 \leq m < n`, modulo ``N``, for points `y_k` of
+    `\ZZ[g]/(g^2 - t_1 g - t_0)` (``d = 2``) or `\ZZ` (``d = 1``).
+
+    The repeated points are merged, and the points are grouped by weight (there
+    are few different weights), so that
+    :func:`darmonpoints.moments.power_sums_by_class` only needs one product
+    tree for each weight, with one product of series per node.
+
+    EXAMPLES::
+
+        sage: from darmonpoints.integrals import _power_sums
+        sage: _power_sums([[2], [3], [2]], [1, 5, -3], 4, 1000, 1, 0, 0)
+        [[3, 11, 37, 119]]
+        sage: [-2 * 2^m + 5 * 3^m for m in range(4)]
+        [3, 11, 37, 119]
+    """
+    from .moments import power_sums_by_class
+
+    return power_sums_by_class(_weight_classes(points, weights), n, N, t0, t1, d)
+
+
+def _weight_classes(points, weights):
+    r"""
+    The list of pairs ``(w, points)``: the points of weight ``w``, after
+    merging the repeated points (adding their weights) and dropping those of
+    weight zero.
+
+    EXAMPLES::
+
+        sage: from darmonpoints.integrals import _weight_classes
+        sage: _weight_classes([[2], [3], [2], [4]], [1, 5, -1, 5])
+        [(5, [(3,), (4,)])]
+    """
+    merged = {}
+    for y, w in zip(points, weights):
+        key = tuple(y)
+        merged[key] = merged.get(key, 0) + w
+    classes = {}
+    for y, w in merged.items():
+        if w != 0:
+            classes.setdefault(w, []).append(y)
+    return list(classes.items())
+
+
+def _finish_pairing(data):
+    r"""
+    The sum of the pairings recorded by :func:`_collect_pairing_points`.
+    """
+    from .moments import mobius_transform_points_many, power_sums_many
+
+    O, p, N, d = data["O"], data["p"], data["N"], data["d"]
+    t0, t1 = data["t0"], data["t1"]
+    # The transformed points of each generator, grouped by weight, and then
+    # all the power sums at once (with more work to share among threads)
+    problems = []
+    units = []
+    for acc in data["acc"]:
+        points, weights, u = mobius_transform_points_many(
+            acc["tasks"], data["divisors"], p, N, t0, t1, d
+        )
+        problems.append(_weight_classes(points, weights))
+        units.append(u)
+    lengths = set(len(cf) for cf, _ in data["polys"])
+    if len(lengths) == 1:
+        sums = power_sums_many(problems, lengths.pop(), N, t0, t1, d)
+    else:
+        sums = [
+            power_sums_many([prob], len(cf), N, t0, t1, d)[0]
+            for prob, (cf, _) in zip(problems, data["polys"])
+        ]
+    total = None
+    for (cf, v0), acc, S, u in zip(data["polys"], data["acc"], sums, units):
+        K = v0.parent()
+        coords = [sum(c * s for c, s in zip(cf[1:], Sr[1:])) % N for Sr in S]
+        unit = O.element(u, K.precision_cap())
+        val = (acc["c0"] * unit).log(0) * v0 - O.element(coords, K.precision_cap())
+        total = val if total is None else total + val
+    return total
+
+
 r"""
 Integration pairing. The input is a cycle (an element of `H_1(G,\text{Div}^0)`)
 and a cocycle (an element of `H^1(G,\text{HC}(\ZZ))`).
@@ -249,7 +538,7 @@ def integrate_H1(
     if prec is None:
         prec = cocycle.parent().coefficient_module().base_ring().precision_cap()
     if twist is None:
-        twist = getattr(cycle, 'twist', False)
+        twist = getattr(cycle, "twist", False)
 
     verbose("precision = %s" % prec)
     Cp = cycle.parent().coefficient_module().base()
@@ -260,18 +549,26 @@ def integrate_H1(
     resmul = Cp(1)
     resadd = Cp(0)
     resval = ZZ(0)
+    inverses = [None] + [Cp(QQ(1) / m) for m in range(1, prec + 1)]
+    fast = _fast_pairing_data(G, cocycle, Cp, prec)
     for g, D in cycle:
         if twist:
             D = D.left_act_by_matrix(G.embed(G.wp(), prec).change_ring(Cp))
             g = g.conjugate_by(G.wp() ** -1)
-        for (h, rev), pol, c0val, c0unit in lift_to_locally_analytic(G, D, prec, depth):
-            mu = cocycle.evaluate(g, h, at_identity=G.use_shapiro())
+        for (h, rev), xs, c0val, c0unit in _locally_analytic_data(G, D, prec, depth):
             mu0 = cocycle["liftee"].evaluate(g, h, at_identity=G.use_shapiro())[0]
-            newresadd = sum(
-                a * mu.moment(i)
-                for a, i in zip(pol.coefficients(), pol.exponents())
-                if i < len(mu.moments())
-            )
+            if fast is not None:
+                if rev:
+                    raise NotImplementedError("reversed edges")
+                _collect_pairing_points(G, cocycle, g, h, xs, c0unit, fast)
+                newresadd = 0
+            else:
+                mu = cocycle.evaluate(g, h, at_identity=G.use_shapiro())
+                nmom = len(mu.moments())
+                moments = [Cp(mu.moment(i)) for i in range(min(nmom, prec + 1))]
+                newresadd = _pair_with_moments(
+                    Cp, xs, c0unit.log(0), moments, prec, inverses
+                )
             newresval = c0val * ZZ(mu0)
             newresmul = c0unit ** ZZ(mu0)
             if rev:
@@ -281,6 +578,8 @@ def integrate_H1(
             resadd += newresadd
             resval += newresval
             resmul *= newresmul
+    if fast is not None:
+        resadd += _finish_pairing(fast)
     if not multiplicative:
         return resadd, resval, resmul if return_valuation else resadd
     else:

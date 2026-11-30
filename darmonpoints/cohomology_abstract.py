@@ -13,6 +13,7 @@ from sage.categories.action import Action
 from sage.categories.homset import Hom
 from sage.groups.group import AlgebraicGroup
 from sage.matrix.constructor import Matrix, block_matrix, column_matrix, matrix
+from sage.matrix.matrix_integer_dense import Matrix_integer_dense
 from sage.matrix.matrix_space import MatrixSpace
 from sage.misc.cachefunc import cached_method
 from sage.misc.lazy_attribute import lazy_attribute
@@ -22,16 +23,14 @@ from sage.misc.verbose import verbose
 from sage.modules.free_module_element import free_module_element, vector
 from sage.modules.module import Module
 from sage.parallel.decorate import fork, parallel
-from sage.rings.real_mpfr import RR
 from sage.rings.complex_mpfr import ComplexField
-from sage.rings.laurent_series_ring import LaurentSeriesRing
-from sage.rings.polynomial.polynomial_ring_constructor import PolynomialRing
-from sage.rings.number_field.number_field import QuadraticField
-from sage.rings.real_mpfr import RealField
 from sage.rings.finite_rings.integer_mod_ring import IntegerModRing as Zmod
-from sage.rings.number_field.number_field import NumberField
+from sage.rings.laurent_series_ring import LaurentSeriesRing
+from sage.rings.number_field.number_field import NumberField, QuadraticField
 from sage.rings.padics.factory import Qp, Zp
 from sage.rings.padics.precision_error import PrecisionError
+from sage.rings.polynomial.polynomial_ring_constructor import PolynomialRing
+from sage.rings.real_mpfr import RR, RealField
 from sage.structure.element import ModuleElement, MultiplicativeGroupElement
 from sage.structure.parent import Parent
 from sage.structure.richcmp import op_EQ, op_NE
@@ -54,13 +53,13 @@ class CohomologyElement(ModuleElement):
 
             sage: from darmonpoints.sarithgroup import BigArithGroup
             sage: from darmonpoints.cohomology_arithmetic import ArithCoh
-            sage: G = BigArithGroup(5,6,1,use_shapiro=False,outfile='/tmp/darmonpoints.tmp') #  optional - magma
-            sage: Coh = ArithCoh(G) #  optional - magma
-            sage: 2 in Coh.hecke_matrix(13).eigenvalues() #  optional - magma
+            sage: G = BigArithGroup(5,6,1,use_shapiro=False,outfile='/tmp/darmonpoints.tmp')
+            sage: Coh = ArithCoh(G)
+            sage: 2 in Coh.hecke_matrix(13).eigenvalues()
             True
-            sage: -4 in Coh.hecke_matrix(7).eigenvalues() #  optional - magma
+            sage: -4 in Coh.hecke_matrix(7).eigenvalues()
             True
-            sage: PhiE = Coh.gen(1) #  optional - magma
+            sage: PhiE = Coh.gen(1)
         """
         G = parent.group()
         V = parent.coefficient_module()
@@ -433,8 +432,13 @@ class CohomologyElement(ModuleElement):
         return ans if left_act_by is None else left_act_by * ans
 
     def _evaluate_word_tietze_trivial(self, word):
+        # With the trivial action, the value at a word only depends on the net
+        # number of times that each generator appears in it. These counts are
+        # cached on the parent, since the same words (e.g. those of the Hecke
+        # operators) are evaluated for many cocycles.
+        counts = self.parent()._word_letter_counts(word)
         return sum(
-            (self._val[g - 1] if g > 0 else -self._val[-g - 1] for g in word),
+            (c * self._val[i] for i, c in counts),
             self.parent().coefficient_module()(0),
         )
 
@@ -477,6 +481,30 @@ class CohomologyGroup(Module):
             self._gen_pows_neg.append([GA(G(1)), GA(ginv)])
         Module.__init__(self, base=ZZ)
         return
+
+    def _word_letter_counts(self, word):
+        r"""
+        The list of pairs ``(i, c)``, with ``c`` nonzero, where ``c`` is the
+        number of occurrences of the ``i``-th generator (0-based) in the Tietze
+        word ``word`` minus the number of occurrences of its inverse.
+        """
+        word = tuple(word)
+        try:
+            cache = self._word_letter_counts_cache
+        except AttributeError:
+            cache = self._word_letter_counts_cache = {}
+        try:
+            return cache[word]
+        except KeyError:
+            pass
+        counts = defaultdict(int)
+        for g in word:
+            if g > 0:
+                counts[g - 1] += 1
+            else:
+                counts[-g - 1] -= 1
+        ans = cache[word] = [(i, c) for i, c in sorted(counts.items()) if c != 0]
+        return ans
 
     def generator_acting_matrix(self, g):
         r"""
@@ -578,12 +606,23 @@ class CohomologyGroup(Module):
         # returns the coefficients sorted by the indexing set, while monomials()
         # follows the (arbitrary) order of the underlying dictionary, so zipping
         # the two scrambles the pairing as soon as x has two distinct coefficients.
-        ans = sum(
-            (
-                a * self.generator_acting_matrix(g)
-                for g, a in x.monomial_coefficients(copy=False).items()
-            )
-        )
+        terms = [
+            (self.generator_acting_matrix(g), a)
+            for g, a in x.monomial_coefficients(copy=False).items()
+        ]
+        ans = None
+        if terms and all(type(M) is Matrix_integer_dense for M, _ in terms):
+            try:
+                from .moments import matrix_axpy
+            except ImportError:
+                pass
+            else:
+                # In place: much cheaper than creating a matrix for each term
+                ans = terms[0][0].parent()().__copy__()
+                for M, a in terms:
+                    matrix_axpy(ans, a, M)
+        if ans is None:
+            ans = sum((a * M for M, a in terms))
         if g0 is None:
             return ans
         else:
@@ -605,10 +644,10 @@ class CohomologyGroup(Module):
         sage: from darmonpoints.sarithgroup import *
         sage: from darmonpoints.cohomology_abstract import *
         sage: from darmonpoints.ocmodule import *
-        sage: GS = BigArithGroup(5, 6,1,use_shapiro=False,outfile='/tmp/darmonpoints.tmp') #  optional - magma
-        sage: G = GS.large_group() #  optional - magma
-        sage: V = OCVn(5,1)     #  optional - magma
-        sage: Coh = CohomologyGroup(G,V) #  optional - magma
+        sage: GS = BigArithGroup(5, 6,1,use_shapiro=False,outfile='/tmp/darmonpoints.tmp')
+        sage: G = GS.large_group()
+        sage: V = OCVn(5,1)
+        sage: Coh = CohomologyGroup(G,V)
         """
         verb = get_verbose()
         set_verbose(0)

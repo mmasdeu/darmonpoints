@@ -7,37 +7,48 @@ from sage.modular.pollack_stevens.manin_map import *
 from darmonpoints.arithgroup import angle_sign, intersect_geodesic_arcs
 from darmonpoints.cohomology_arithmetic import ArithAction, CohArbitrary
 from darmonpoints.homology import *
+
 # from darmonpoints.ocmodule import AddMeromorphicFunctions
-from darmonpoints.meromorphic import (
-    AdditiveMeromorphicFunctions,
-    LogSeriesOperator,
-    MeromorphicFunctions,
-    _check_integral,
-    _integral_moebius_coefficients,
-    exp_small,
-)
+from darmonpoints.meromorphic import MeromorphicFunctions
 from darmonpoints.sarithgroup import *
 from darmonpoints.util import *
+from darmonpoints.util import _ProgressBar
 
 # distinguished_open = "OCp"  # Needed if we want to compare with Darmon points!
-distinguished_open = 'Uinf'
+distinguished_open = "Uinf"
+
+
+def _word_terms(G, word):
+    r"""
+    The list of triples ``(i, h, sign)`` such that the value of a
+    (multiplicative) cocycle `c` at the element of ``G`` with Tietze word
+    ``word`` is the product of the `(h \cdot c(\gamma_i))^{sign}`
+    (``h = None`` meaning no action), with the same group elements as in
+    ``_evaluate_word_tietze_naive``.
+    """
+    terms = []
+    if len(word) > 0:
+        a = word[0]
+        if a > 0:
+            terms.append((a - 1, None, 1))
+            h = G.gen(a - 1)
+        else:
+            a0 = -a - 1
+            h = G.gen(a0) ** -1
+            terms.append((a0, h, -1))
+        for a in word[1:]:
+            if a > 0:
+                terms.append((a - 1, h, 1))
+                h = h * G.gen(a - 1)
+            else:
+                a0 = -a - 1
+                h = h * G.gen(a0) ** -1
+                terms.append((a0, h, -1))
+    return terms
 
 
 class OverconvergentDVCocycle(SageObject):
-    r"""
-    The overconvergent lift of the Darmon-Vonk cocycle phi0, with values in
-    meromorphic functions.
-
-    If ``additive`` is True, the functions are stored additively (as their
-    logarithms, see AdditiveMeromorphicFunctions), and the iteration of Up
-    is done with integer matrices (see LogSeriesOperator), which is much
-    faster. This needs e < p - 1 and that the functions are principal units.
-    If ``additive`` is False, use the multiplicative implementation
-    (MeromorphicFunctions). If it is None (the default), use the additive
-    implementation when possible.
-    """
-
-    def __init__(self, G, phi0, base_ring=None, additive=None):
+    def __init__(self, G, phi0, base_ring=None):
         self.G = G
         self.phi0 = phi0
         HDiv = phi0.parent()
@@ -51,33 +62,29 @@ class OverconvergentDVCocycle(SageObject):
         wp = G.embed(G.wp(), prec)
         act = lambda g, v: g.matrix().change_ring(K) * v
 
-        Gpgens = G.small_group().gens()
         if distinguished_open == "Uinf":
-            values = [
+            Mer = MeromorphicFunctions(K, G.p, prec)
+        else:
+            Mer = MeromorphicFunctions(
+                K, G.p, prec, twisting_matrix=Matrix(ZZ, 2, 2, [0, 1, G.prime(), 0])
+            )  # DEBUG: used to be wp
+        self.HpMer = CohArbitrary(G.small_group(), Mer, action_map=act)
+        Gpgens = G.small_group().gens()
+        phi = self.HpMer([phi0.evaluate(G.Gpn(g.quaternion_rep)) for g in Gpgens])
+        phi_tw = self.HpMer(
+            [
                 phi0.evaluate(
                     G.Gpn(G.wp() ** -1 * g.quaternion_rep * G.wp())
                 ).left_act_by_matrix(wp)
                 for g in Gpgens
             ]
+        )
+        if distinguished_open == "Uinf":
+            self.phi1 = phi_tw
+            self.phi2 = phi
         else:
-            values = [phi0.evaluate(G.Gpn(g.quaternion_rep)) for g in Gpgens]
-        # (For "OCp", the twisting matrix [0, 1, p, 0] used to be passed to
-        # MeromorphicFunctions, which ignores it.)
-        Mer = None
-        if additive is None or additive:
-            try:
-                Mer = AdditiveMeromorphicFunctions(K, G.p, prec)
-                values = [Mer(D) for D in values]
-            except NotImplementedError as e:
-                if additive:
-                    raise
-                verbose("Using the multiplicative implementation: %s" % e)
-                Mer = None
-        if Mer is None:
-            Mer = MeromorphicFunctions(K, G.p, prec)
-        self.additive = isinstance(Mer, AdditiveMeromorphicFunctions)
-        self.HpMer = CohArbitrary(G.small_group(), Mer, action_map=act)
-        self.phi1 = self.HpMer(values)
+            self.phi1 = phi
+            self.phi2 = phi_tw
 
     def base_ring(self):
         return self.K
@@ -89,16 +96,27 @@ class OverconvergentDVCocycle(SageObject):
         G = self.G
         p = G.prime()
         GGp = G.small_group()
-        # (get_hecke_data is cached, and its keys are the Up_reps)
         if distinguished_open == "Uinf":
-            Up_reps = tuple(
-                [set_immutable(G.wp() ** -1 * o * G.wp()) for o in G.get_Up_reps()]
-            )
+            Up_reps = tuple([G.wp() ** -1 * o * G.wp() for o in G.get_Up_reps()])
         else:
-            Up_reps = tuple([set_immutable(o) for o in G.get_Up_reps()])
+            Up_reps = tuple(G.get_Up_reps())
         Up_data = GGp.get_hecke_data(p, hecke_reps=Up_reps)
-        if self.additive and self._improve_integral(prec, Up_reps, Up_data):
+        try:
+            self._improve_log(prec, Up_reps, Up_data)
             return
+        except (
+            ValueError,
+            TypeError,
+            NotImplementedError,
+            ZeroDivisionError,
+            ImportError,
+        ) as e:
+            verbose("Not using logarithms to iterate Up (%s)" % e)
+        try:
+            self._improve_integer(prec, Up_reps, Up_data)
+            return
+        except (ValueError, NotImplementedError) as e:
+            verbose("Using p-adic arithmetic to iterate Up (%s)" % e)
         tmp = self.HpMer(self.phi1)
         phi_list = [self.HpMer(0), self.HpMer(self.phi1)]
         val = -1
@@ -116,54 +134,363 @@ class OverconvergentDVCocycle(SageObject):
         self.phi_even, self.phi_odd = phi_list
         return
 
-    def _improve_integral(self, prec, Up_reps, Up_data):
+    def _improve_log(self, prec, Up_reps, Up_data):
         r"""
-        Same as the iteration of improve, for the additive implementation.
-        Up is a linear map on the values of the cocycle at the generators,
-        which is computed once as an integer matrix (see LogSeriesOperator).
-        Return False if it cannot be used (when the Mobius transformations of
-        the action are not integral).
-        """
-        import numpy as np
+        Same as :meth:`improve`, computing with the logarithms of the series.
 
-        GGp = self.G.small_group()
-        Mer = self.HpMer.coefficient_module()
+        The values of the cocycle are principal units `f` (`f(0) = 1`) whose
+        coefficient of degree `m` is divisible by `p^m`. Their logarithms add
+        up when the series are multiplied, and the action of the group (with
+        the normalization `f(0) = 1`, which becomes `\log f(0) = 0`) is
+        linear on them: `U_p` becomes a linear map, whose matrix is built once
+        with the moment matrices of the products `g h` of `2 \times 2`
+        matrices (see
+        :meth:`darmonpoints.cohomology_arithmetic.ArithCohOverconvergent._Up_local_matrix_filtration`,
+        here acting on coefficients instead of moments). Then the iteration
+        only involves matrix-vector products, which get cheaper as the terms
+        gain `p`-adic digits, and the exponential is taken at the end.
+
+        The coefficients are scaled: `L' = p^c \log f`, with `p^c` larger than
+        the length `n` of the series, has its coefficient of degree `m`
+        divisible by `p^m`, and is stored as the integer coordinates of
+        `L'_m / p^m`, modulo `p^{n - m}`.
+
+        Raise ``ValueError`` (before changing anything) if some hypothesis
+        does not hold, so that :meth:`improve` falls back to the multiplicative
+        iteration.
+        """
+        from darmonpoints.cohomology_arithmetic import _accumulate_products
+        from darmonpoints.meromorphic import MeromorphicIntegerArithmetic
+        from darmonpoints.moments import (
+            divexact_inplace,
+            filtration_valuation,
+            filtration_weighted_valuation,
+            reduce_scaled_matrix,
+            scaled_matvec,
+        )
+
+        G = self.G
+        GGp = G.small_group()
+        HpMer = self.HpMer
+        Mer = HpMer.coefficient_module()
         K = Mer.base_ring()
-        P = Mer.series_length()
-        values = self.phi1.values()
-        current = [o for f in values for o in f._value]
-        try:
-            _check_integral(current)
-            terms = _up_operator_terms(GGp, Up_reps, Up_data, K)
-            op = LogSeriesOperator(K, P, len(values), terms)
-        except (TypeError, ValueError, ArithmeticError, NotImplementedError) as e:
-            verbose("Not using integer matrices: %s" % e)
-            return False
-        # The vectors of the iteration and of the two partial sums, and the
-        # precisions of their coefficients (see LogSeriesOperator.propagate)
-        v = op.to_vector(current)
-        prec_v = op.initial_precisions(current)
-        sums = [op.to_vector([K(0)] * len(current)), v]
-        sum_precs = [np.full(len(current), P, dtype=np.int64), prec_v]
-        tracking = min(int(prec_v.min()), op.min_input_prec) < P
+        I = MeromorphicIntegerArithmetic(Mer)  # NotImplementedError if not unramified
+        O = I._O
+        dK = I.d
+        p = ZZ(K.prime())
+        n = ZZ(Mer._prec)
+        N = p**n
+        c = 0
+        while p**c <= n:
+            c += 1
+        phi1 = HpMer(self.phi1)
+        one_param = Matrix(K, 2, 2, [1, 0, 0, 1])
+        if any(v._parameter != one_param for v in phi1.values()):
+            raise NotImplementedError("Only implemented for the trivial parameter")
+        gens = GGp.gens()
+        ng = len(gens)
+        Ps = Mer.power_series_ring()
+
+        # Scaled logarithms of the values of phi1
+        def scaled_log(f):
+            F = Ps(list(f._value))
+            if F[0] != 1 or any(
+                F[m] != 0 and F[m].valuation() < m for m in range(1, n)
+            ):
+                raise ValueError("The values are not principal units of the right kind")
+            L = (F.derivative() / F).integral()
+            cols = [[] for _ in range(dK)]
+            for m in range(n):
+                x = p**c * K(L[m]) if m > 0 else K(0)
+                coords = I._coords(x.add_bigoh(n))
+                for r in range(dK):
+                    if coords[r] % p**m != 0:
+                        raise ValueError("Unexpected valuation of the logarithm")
+                    cols[r].append(coords[r] // p**m % p ** (n - m))
+            return cols
+
+        logs = [scaled_log(f) for f in phi1.values()]
+        T = [matrix(ZZ, ng * n, 1, [x for L in logs for x in L[r]]) for r in range(dK)]
+
+        # The matrix of U_p on the scaled coefficients, built transposed: the
+        # rows of the block (i, j) are indexed by the coefficients of the input
+        # (value at gamma_i) and the columns by those of the output (gamma_j).
+        terms = self._Up_terms(Up_reps, Up_data)
+        contributions = {}
+        for j, row in enumerate(terms):
+            for lst, g in row:
+                for i, h, sign in lst:
+                    key = g if h is None else g * h
+                    targets = contributions.setdefault(key, {})
+                    targets[i, j] = targets.get((i, j), 0) + sign
+        products = []
+        for x, targets in contributions.items():
+            targets = [(i * n, j * n, c) for (i, j), c in targets.items() if c != 0]
+            if targets:
+                abcd = tuple(
+                    ZZ(o.lift() if hasattr(o, "lift") else o) % N
+                    for o in G.embed(x.quaternion_rep, n).adjugate().list()
+                )
+                products.append(abcd + (targets,))
+        Ut = matrix(ZZ, ng * n, ng * n)
+        _accumulate_products(Ut, products, p, n, n, True, True)
+        U = Ut.transpose()
+        del Ut
+        reduce_scaled_matrix(U, p, n, n)
+        for j in range(ng):
+            U.set_row_to_multiple_of_row(j * n, j * n, 0)  # f(0) = 1
+
+        # Iterate on the logarithms
+        acc = [
+            [matrix(ZZ, ng * n, 1) for _ in range(dK)],
+            [t.__copy__() for t in T],
+        ]
+        reduced_to = n
+        for it in range(prec):
+            update_progress(float(it) / prec, "Iterating Up (%s/%s)" % (it, prec))
+            v = min(filtration_valuation(t, p, n, n) for t in T)
+            if v >= n:
+                break
+            if 8 * (reduced_to - (n - v)) >= n:
+                reduce_scaled_matrix(U, p, n - v, n)
+                reduced_to = n - v
+            newT = []
+            for t in T:
+                if v > 0:
+                    divexact_inplace(t, p**v)
+                w = scaled_matvec(U, t, p, n - v, n)
+                if v > 0:
+                    w = p**v * w
+                newT.append(w)
+            T = newT
+            for r in range(dK):
+                acc[it % 2][r] += T[r]
+            val = min(filtration_weighted_valuation(t, p, n, n) for t in T) - c
+            if val >= prec:
+                break
+        update_progress(1.0, "Iterating Up (%s/%s)" % (prec, prec))
+
+        # Back to the series: f = exp(L), with f' = L' f
+        inv = [None] + [K(1) / k for k in range(1, n)]
+
+        def to_series(cols, gi):
+            L = [K(0)]
+            for m in range(1, n):
+                coords = [p**m * ZZ(cols[r][gi * n + m, 0]) for r in range(dK)]
+                L.append(O.element([x % N for x in coords], n) / p**c)
+            dL = [m * L[m] for m in range(n)]
+            f = [K(1)]
+            for m in range(1, n):
+                f.append(inv[m] * sum(dL[k] * f[m - k] for k in range(1, m + 1)))
+            return Mer([o.add_bigoh(n) for o in f], check=False)
+
+        self.phi_even, self.phi_odd = [
+            HpMer([to_series(cols, gi) for gi in range(ng)]) for cols in acc
+        ]
+        # The scaled logarithms, for _evaluate_at_cycle_log
+        self._log_data = dict(acc=acc, n=n, c=c, ng=ng, dK=dK, I=I, N=N, p=p)
+        return
+
+    def _Up_terms(self, Up_reps, Up_data):
+        r"""
+        The data of the action of `U_p`, as computed by
+        ``CohArbitrary.apply_hecke_operator`` (with the naive evaluation of
+        cocycles): for each generator `\gamma_j` and each representative `g`,
+        the pair ``(terms, g)``, where ``terms`` is the list of triples
+        ``(i, h, sign)`` such that the value of `U_p c` at `\gamma_j` is the
+        product over `g` of `g` acting on the product of the
+        `(h \cdot c(\gamma_i))^{sign}` (``h = None`` meaning no action).
+        """
+        GGp = self.G.small_group()
+        ans = []
+        for gamma in GGp.gens():
+            row = []
+            for g in Up_reps:
+                x = Up_data[(g, gamma.quaternion_rep)]
+                if x.parent() is not GGp:
+                    x = GGp(x)
+                row.append((_word_terms(GGp, x.word_rep), GGp(g)))
+            ans.append(row)
+        return ans
+
+    def _improve_integer(self, prec, Up_reps, Up_data):
+        r"""
+        Same as :meth:`improve`, but computing with the integer coordinates of
+        the series modulo `p^N` (see
+        :class:`darmonpoints.meromorphic.MeromorphicIntegerArithmetic`). The
+        result is the same, since the `p`-adic computation is done with
+        absolute precision `N` anyway.
+
+        Raise ``ValueError`` or ``NotImplementedError`` (before changing
+        anything) if this is not possible.
+        """
+        from darmonpoints.meromorphic import MeromorphicIntegerArithmetic
+
+        HpMer = self.HpMer
+        Mer = HpMer.coefficient_module()
+        I = MeromorphicIntegerArithmetic(Mer)
+        phi1 = HpMer(self.phi1)
+        one_param = Matrix(Mer.base_ring(), 2, 2, [1, 0, 0, 1])
+        if any(v._parameter != one_param for v in phi1.values()):
+            raise NotImplementedError("Only implemented for the trivial parameter")
+        terms = self._Up_terms(Up_reps, Up_data)
+        # Integer matrices of the actions
+        mats = {}
+
+        def action(h):
+            try:
+                return mats[h]
+            except KeyError:
+                B = mats[h] = I.action_matrix(
+                    Mer.get_action_data(h, one_param, one_param)
+                )
+                return B
+
+        for row in terms:
+            for lst, g in row:
+                action(g)
+                for _, h, _ in lst:
+                    if h is not None:
+                        action(h)
+
+        def apply_Up(c):
+            ans = []
+            for row in terms:
+                res = None
+                for lst, g in row:
+                    if len(lst) == 0:
+                        continue  # the value at the empty word is 1
+                    num = None
+                    den = None
+                    for i, h, sign in lst:
+                        v = c[i] if h is None else I.act(c[i], mats[h])
+                        if sign > 0:
+                            num = v if num is None else I.mul(num, v)
+                        else:
+                            den = v if den is None else I.mul(den, v)
+                    W = I.inverse(den) if num is None else num
+                    if num is not None and den is not None:
+                        W = I.mul(W, I.inverse(den))
+                    W = I.act(W, mats[g])
+                    res = W if res is None else I.mul(res, W)
+                ans.append(I.one if res is None else I.normalize(res))
+            return ans
+
+        tmp = [I.from_element(v) for v in phi1.values()]
+        phi_list = [[I.one for _ in tmp], list(tmp)]
         val = -1
         for i in range(prec):
             update_progress(
                 float(val + 1) / prec, "Iterating Up (%s/%s)" % (val + 1, prec)
             )
-            if tracking:
-                prec_v = op.propagate(prec_v, v)
-            v = op.reduce(op.apply(v))
-            sums[i % 2] = op.add(sums[i % 2], v)
-            sum_precs[i % 2] = np.minimum(sum_precs[i % 2], prec_v)
-            val = op.valuation(v)
-            if val >= prec or not any(v):
+            tmp = apply_Up(tmp)
+            phi_list[i % 2] = [I.mul(a, b) for a, b in zip(phi_list[i % 2], tmp)]
+            val = min([I.valuation(o) for o in tmp])
+            if val >= prec:
                 break
         self.phi_even, self.phi_odd = [
-            self.HpMer([Mer(w, check=False) for w in op.to_values(s, sp)])
-            for s, sp in zip(sums, sum_precs)
+            HpMer([I.to_element(o) for o in lst]) for lst in phi_list
         ]
-        return True
+        return
+
+    def _evaluate_at_cycle_log(self, theta):
+        r"""
+        Same as :meth:`_evaluate_at_cycle`, with the logarithms of the values
+        of the cocycles (computed by :meth:`_improve_log`).
+
+        The value of a cocycle at `g` is a product of the `h \cdot c(\gamma_i)`
+        and their inverses (see :func:`_word_terms`), where `h` acts on a
+        series `f` by `f(h^{-1} z) / f(h^{-1} 0)`. Since the divisors of the
+        cycle have degree zero, the constants cancel, and
+
+        .. MATH::
+
+            \log \prod_{(g, D)} c(g)(D) = \sum_{(g, D)} \sum_{(i, h, s)} s
+            \sum_P n_P L_i(h^{-1} P),
+
+        where `L_i = \log c(\gamma_i) = \sum_m p^{m - c} x_{i,m} z^m`. This is
+        the pairing of the `x_{i,m}` with the power sums of the points
+        `p h^{-1} P`, which are computed (in parallel) with
+        :func:`darmonpoints.moments.mobius_transform_points_many` and
+        :func:`darmonpoints.moments.power_sums_many`. The values are
+        principal units, recovered with the exponential.
+
+        Raise ``AttributeError`` if the logarithms are not available, and
+        ``ValueError`` (or ``ZeroDivisionError``) if some point is not of the
+        expected form.
+        """
+        from darmonpoints.integrals import _weight_classes
+        from darmonpoints.moments import mobius_transform_points_many, power_sums_many
+
+        data = self._log_data
+        acc, n, c, ng, dK, I, N, p = (
+            data[k] for k in ("acc", "n", "c", "ng", "dK", "I", "N", "p")
+        )
+        if p == 2:
+            raise NotImplementedError("p = 2")
+        K = self.K
+        G = self.G
+        GGp = G.small_group()
+        if dK == 2:
+            st = {(r, s, l): v for r, s, l, v in I._structure}
+            t0, t1 = ZZ(st.get((1, 1, 0), 0)), ZZ(st.get((1, 1, 1), 0))
+        else:
+            t0, t1 = ZZ(0), ZZ(0)
+        divisors = []
+        tasks = [[] for _ in range(ng)]
+        mats = {}
+        for g, D in theta:
+            pts = list(D)
+            ns = [ZZ(m) for _, m in pts]
+            if sum(ns) != 0:
+                raise ValueError("The divisors of the cycle must have degree zero")
+            xs = [I._coords(K(P)) for P, _ in pts]
+            kdiv = len(divisors)
+            divisors.append((xs, ns))
+            x = g if g.parent() is GGp else GGp(g)
+            for i, h, sign in _word_terms(GGp, x.word_rep):
+                if h is None:
+                    a, b, cc, d = 1, 0, 0, 1
+                else:
+                    key = h.quaternion_rep
+                    try:
+                        a, b, cc, d = mats[key]
+                    except (KeyError, TypeError):
+                        a, b, cc, d = (
+                            ZZ(o.lift() if hasattr(o, "lift") else o) % N
+                            for o in G.embed(key, n).adjugate().list()
+                        )
+                        try:
+                            mats[key] = (a, b, cc, d)
+                        except TypeError:
+                            pass
+                # z = p (a P + b) / (c P + d) = (A P - C) / (D - B P) / p
+                tasks[i].append((p**2 * a, -cc, -(p**2) * b, d, ZZ(sign), kdiv))
+        problems = []
+        for i in range(ng):
+            pts, ws, _ = mobius_transform_points_many(
+                tasks[i], divisors, p, N, t0, t1, dK, with_constant=False
+            )
+            problems.append(_weight_classes(pts, ws))
+        sums = power_sums_many(problems, n, N, t0, t1, dK)
+        O = I._O
+        ans = []
+        for cols in acc:
+            tot = [ZZ(0)] * dK
+            for i in range(ng):
+                S = sums[i]
+                for m in range(1, n):
+                    xm = [ZZ(cols[r][i * n + m, 0]) for r in range(dK)]
+                    sm = [S[r][m] for r in range(dK)]
+                    if dK == 1:
+                        tot[0] += xm[0] * sm[0]
+                    else:
+                        w = xm[1] * sm[1]
+                        tot[0] += xm[0] * sm[0] + t0 * w
+                        tot[1] += xm[0] * sm[1] + xm[1] * sm[0] + t1 * w
+            logJ = O.element([o % N for o in tot], n) / p**c
+            ans.append(logJ.exp())
+        return tuple(ans)
 
     def evaluate_at_cycle(self, theta, parity):
         ans_even, ans_odd = self._evaluate_at_cycle(theta)
@@ -177,10 +504,16 @@ class OverconvergentDVCocycle(SageObject):
             return ans_even * ans_odd
 
     def _evaluate_at_cycle(self, theta):
-        if self.additive:
-            # Sum the logarithms, and take the exponential at the end
-            ans_even, ans_odd = self._log_evaluate_at_cycle(theta)
-            return exp_small(ans_even), exp_small(ans_odd)
+        try:
+            return self._evaluate_at_cycle_log(theta)
+        except (
+            AttributeError,
+            ValueError,
+            TypeError,
+            ZeroDivisionError,
+            NotImplementedError,
+        ) as e:
+            verbose("Not using logarithms to evaluate at the cycle (%s)" % e)
         p = self.G.prime()
         ans_odd = 1
         ans_even = 1
@@ -188,54 +521,6 @@ class OverconvergentDVCocycle(SageObject):
             ans_odd *= self.phi_odd.evaluate(g).evaluate(D)
             ans_even *= self.phi_even.evaluate(g).evaluate(D)
         return ans_even, ans_odd
-
-    def _log_evaluate_at_cycle(self, theta):
-        r"""
-        For the additive implementation, the logarithms of the values of
-        _evaluate_at_cycle.
-        """
-        ans_odd = self.K(0)
-        ans_even = self.K(0)
-        for g, D in theta:
-            ans_odd += self.phi_odd.evaluate(g).evaluate(D)
-            ans_even += self.phi_even.evaluate(g).evaluate(D)
-        return ans_even, ans_odd
-
-
-def _up_operator_terms(GGp, Up_reps, Up_data, K):
-    r"""
-    The terms (see LogSeriesOperator) of the Up operator acting on the values
-    of a cocycle at the generators of GGp, as computed by
-    CohArbitrary.apply_hecke_operator: the value at the i-th generator is the
-    sum over the g in Up_reps of g * c(w), where w = Up_data[g, gamma_i] and
-    c(w) is evaluated as in _evaluate_word_tietze_naive.
-    """
-    gens = GGp.gens()
-    gen_mats = [o.matrix() for o in gens]
-    gen_inv_mats = [(o**-1).matrix() for o in gens]
-    terms = {}
-    for i, gamma in enumerate(gens):
-        for g in Up_reps:
-            gmat = GGp(g).matrix()
-            w = Up_data[(g, gamma.quaternion_rep)]
-            word = (w if w.parent() is GGp else GGp(w)).word_rep
-            h = None  # The matrix of the prefix of the word
-            for l in word:
-                if l > 0:
-                    j = l - 1
-                    m = gmat if h is None else gmat * h
-                    terms.setdefault((j, i), []).append((1, m))
-                    h = gen_mats[j] if h is None else h * gen_mats[j]
-                else:
-                    j = -l - 1
-                    h = gen_inv_mats[j] if h is None else h * gen_inv_mats[j]
-                    terms.setdefault((j, i), []).append((-1, gmat * h))
-    # The action of a matrix m on the functions (see get_action_data) is the
-    # composition with the Mobius transformation of m.adjugate()
-    moebius = lambda m: _integral_moebius_coefficients(
-        m.change_ring(K).adjugate().list()
-    )
-    return {ji: [(n, moebius(m)) for n, m in lst] for ji, lst in terms.items()}
 
 
 def construct_conjectural_field(
@@ -269,40 +554,10 @@ def construct_conjectural_field(
     F1 = F1.absolute_field(names="aaa")
     F2 = F2.absolute_field(names="bbb")
 
-    magma.eval(
-        "_, m := RayClassGroup(%s * MaximalOrder(%s), %s)"
-        % (
-            extra_conductor_1,
-            magma(F1).name(),
-            str(list(range(1, len(F1.real_embeddings()) + 1))),
-        )
-    )
-    fF1 = R(
-        sage_eval(
-            magma.eval(
-                "ElementToSequence(DefiningPolynomial(AbsoluteField(NumberField(AbelianExtension(m)))))"
-            )
-        )
-    )
-    H1 = NumberField(sage_eval(str(gp.polredabs(fF1)), locals={"x": x}), names="a")
+    H1 = NumberField(ray_class_field_polynomial(F1, extra_conductor_1), names="a")
     a = H1.gen()
 
-    magma.eval(
-        "_, m := RayClassGroup(%s * MaximalOrder(%s), %s)"
-        % (
-            extra_conductor_2,
-            magma(F2).name(),
-            str(list(range(1, len(F2.real_embeddings()) + 1))),
-        )
-    )
-    fF2 = R(
-        sage_eval(
-            magma.eval(
-                "ElementToSequence(DefiningPolynomial(AbsoluteField(NumberField(AbelianExtension(m)))))"
-            )
-        )
-    )
-    H2 = NumberField(sage_eval(str(gp.polredabs(fF2)), locals={"x": x}), names="b")
+    H2 = NumberField(ray_class_field_polynomial(F2, extra_conductor_2), names="b")
     b = H2.gen()
     M = NumberField(
         sage_eval(
@@ -330,22 +585,7 @@ def construct_bigfield(Dlist, magma, base=None, ringclassfield=True):
         F1 = base.extension(x**2 - D, names="a") if base != QQ else QuadraticField(D)
         F1 = F1.absolute_field(names="a")
         if ringclassfield:
-            magma.eval(
-                "_, m := RayClassGroup(%s * MaximalOrder(%s), %s)"
-                % (
-                    1,
-                    magma(F1).name(),
-                    str(list(range(1, len(F1.real_embeddings()) + 1))),
-                )
-            )
-            fF1 = R(
-                sage_eval(
-                    magma.eval(
-                        "ElementToSequence(DefiningPolynomial(AbsoluteField(NumberField(AbelianExtension(m)))))"
-                    )
-                )
-            )
-            H1 = NumberField(fF1, names="a")
+            H1 = NumberField(ray_class_field_polynomial(F1, 1), names="a")
             a = H1.gen()
         else:
             H1 = F1
@@ -364,21 +604,13 @@ def construct_bigfield(Dlist, magma, base=None, ringclassfield=True):
 
 
 def darmon_vonk_overconvergent_cocycle(
-    G,
-    D,
-    prec,
-    lift=True,
-    working_prec=None,
-    extra_conductor=1,
-    outfile=None,
-    additive=None,
-    **kwargs,
+    G, D, prec, lift=True, working_prec=None, extra_conductor=1, outfile=None, **kwargs
 ):
     fwrite("# Initializing cocycle...", outfile)
     phi0 = darmon_vonk_cocycle(
         G, D, prec, extra_conductor=extra_conductor, outfile=outfile, **kwargs
     )
-    Phi = OverconvergentDVCocycle(G, phi0, additive=additive)
+    Phi = OverconvergentDVCocycle(G, phi0)
     if lift:
         fwrite("# Lifting cocycle...", outfile)
         Phi.improve(prec)
@@ -388,10 +620,6 @@ def darmon_vonk_overconvergent_cocycle(
 def darmon_vonk_group(p, DB, outfile=None, **kwargs):
     magma = kwargs.pop("magma", None)
     additional_level = kwargs.pop("additional_level", 1)
-    if magma is None:
-        from sage.interfaces.magma import Magma
-
-        magma = Magma()
     grouptype = kwargs.pop("grouptype", "PSL2")
     try:
         _ = ZZ(p)
@@ -429,21 +657,17 @@ def darmon_vonk_point(
     **kwargs,
 ):
     r"""
-    The keyword ``additive`` (None by default) selects the implementation of
-    the overconvergent cocycle, see OverconvergentDVCocycle.
-
     EXAMPLES ::
 
+    The invariant is only defined up to a root of unity, so the polynomial
+    recognized may be the one of `J` or of `-J`::
+
         sage: from darmonpoints.darmonvonk import darmon_vonk_point
-        sage: J = darmon_vonk_point(5, 1, 3, 13, 60, parity='+', recognize_point='algdep',magma=magma) # optional - magma
+        sage: J = darmon_vonk_point(5, 1, 3, 13, 60, parity='+', recognize_point='algdep') # long time
         #### Starting computation of the Darmon-Vonk point ####
         ...
-        f = 7*x^2 + 11*x + 7
+        f = 7*x^2 ...11*x + 7
     """
-    if magma is None:
-        from sage.interfaces.magma import Magma
-
-        magma = Magma()
     if recognize_point not in ["algdep", "lindep", "all", "none"]:
         raise ValueError(
             "recognize_point (= '%s' ) should be one of 'algdep', 'lindep', 'all' or 'none'"
@@ -468,7 +692,6 @@ def darmon_vonk_point(
         working_prec = prec
 
     max_degree = kwargs.get("max_degree", 16)
-    additive = kwargs.pop("additive", None)
 
     fwrite("#### Starting computation of the Darmon-Vonk point ####", outfile)
     magma_seed = kwargs.get("magma_seed", None)
@@ -518,7 +741,6 @@ def darmon_vonk_point(
                     lift=False,
                     extra_conductor=extra_conductor_1,
                     outfile=outfile,
-                    additive=additive,
                     **kwargs,
                 )
                 needs_lift = True
@@ -733,10 +955,7 @@ def darmon_vonk_point(
 
 
 def admissible_discriminants(p, D, bound, level=1, magma=None):
-    if magma is None:
-        from sage.interfaces.magma import Magma
-
-        magma = Magma()
+    # The parameter magma is ignored (kept for backwards compatibility)
     ans = []
     try:
         F = p.number_field()
@@ -753,9 +972,8 @@ def admissible_discriminants(p, D, bound, level=1, magma=None):
                 z = K.gen()
             except ValueError:
                 continue
-            B = magma.QuaternionAlgebra(magma(F), magma(a), magma(b))
-            Km = magma(K)
-            if magma.eval(f"HasEmbedding({Km.name()}, {B.name()})")[:5] == "true":
+            B = QuaternionAlgebra(F, a, b)
+            if quadratic_field_embeds_in_quaternion_algebra(K, B):
                 if len(K.units()) > len(F.units()):
                     ans.append(n)
     except AttributeError:
@@ -766,7 +984,9 @@ def admissible_discriminants(p, D, bound, level=1, magma=None):
             if n != fundamental_discriminant(n):
                 continue
             field_embeddable = all(kronecker_symbol(n, ell) in [-1, 0] for ell in facts)
-            level_embeddable = all(kronecker_symbol(n, ell) in [1, 0] for ell in facts_level)
+            level_embeddable = all(
+                kronecker_symbol(n, ell) in [1, 0] for ell in facts_level
+            )
             if field_embeddable and level_embeddable and n % p != 0:
                 ans.append(n)
     return ans
@@ -990,7 +1210,7 @@ class DVCocycle(SageObject):
         tau = x0.parent()(self._tau_inf)
         tau_bar = x0.parent()(self._tau_inf_bar)
         ans = Div(0)
-        c1 = HH.get_geodesic(x0, gamma_of_x0)        
+        c1 = HH.get_geodesic(x0, gamma_of_x0)
         for g in self.all_matrix_candidates(gamma):
             gtau = g * tau
             gtau_bar = g * tau_bar

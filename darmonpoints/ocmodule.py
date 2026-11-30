@@ -11,17 +11,17 @@ from sage.categories.action import Action
 from sage.categories.pushout import pushout
 from sage.matrix.constructor import Matrix
 from sage.matrix.matrix_space import MatrixSpace
-from sage.misc.timing import cputime
 from sage.misc.cachefunc import cached_method
 from sage.misc.misc_c import prod
+from sage.misc.timing import cputime
 from sage.misc.verbose import get_verbose, set_verbose, verbose
 from sage.modular.pollack_stevens.sigma0 import Sigma0, Sigma0ActionAdjuster
 from sage.modules.free_module_element import FreeModuleElement_generic_dense
 from sage.modules.module import Module
 from sage.modules.vector_integer_dense import Vector_integer_dense
-from sage.rings.integer import Integer
 from sage.rings.finite_rings.integer_mod_ring import Zmod
 from sage.rings.infinity import Infinity
+from sage.rings.integer import Integer
 from sage.rings.integer_ring import ZZ
 from sage.rings.padics.factory import Qp, Zp, ZpCA
 from sage.rings.padics.padic_generic import pAdicGeneric
@@ -40,6 +40,11 @@ from sage.structure.unique_representation import (
 from .homology import Divisors
 from .rationalfunctions import RationalFunctions
 from .representations import MatrixAction, Scaling
+
+try:
+    from .moments import moebius_moment_matrix
+except ImportError:  # the compiled extension is not available
+    moebius_moment_matrix = None
 
 
 class our_adjuster(Sigma0ActionAdjuster):
@@ -362,6 +367,7 @@ class OCVn(Module, UniqueRepresentation):
             self._Rmod, default_prec=self._depth, name="z"
         )
         self._cache_powers = dict()
+        self._poly_ring_mod = PolynomialRing(Zmod(self._pN), name="z")
         self._unset_coercions_used()
         self._Sigma0 = Sigma0(self._p, base_ring=self._Rmod, adjuster=our_adjuster())
         self.register_action(Sigma0Action(self._Sigma0, self))
@@ -404,14 +410,100 @@ class OCVn(Module, UniqueRepresentation):
             g = g.matrix()
         except AttributeError:
             pass
+        if M == self._depth:
+            try:
+                return self._get_powers_filtered(g)
+            except (ImportError, ZeroDivisionError, TypeError, ValueError):
+                pass
         return self._get_powers(g).submatrix(0, 0, M, M)
 
+    def _get_powers_filtered(self, abcd):
+        r"""
+        The matrix of :meth:`_get_powers`, with row `i` only computed modulo
+        `p^{N - i}` (`N` = ``depth - 1``), which is the precision of the moment
+        `i` in the filtration of overconvergent distributions. Cached, and
+        immutable.
+
+        EXAMPLES::
+
+            sage: from darmonpoints.ocmodule import OCVn
+            sage: V = OCVn(5, 6)
+            sage: g = matrix(ZZ, 2, 2, [2, 3, 5, 7])
+            sage: A, B = V._get_powers(g), V._get_powers_filtered(g)
+            sage: all((A[i, j] - B[i, j]) % 5^(5 - i) == 0 for i in range(5) for j in range(6))
+            True
+        """
+        from .moments import moebius_moment_accumulate
+
+        key = tuple(abcd.list())
+        try:
+            return self._cache_powers_filtered[key]
+        except AttributeError:
+            self._cache_powers_filtered = {}
+        except KeyError:
+            pass
+        N = self._pN
+        a, b, c, d = (ZZ(o) % N for o in key)
+        depth = self._depth
+        M = MatrixSpace(ZZ, depth, depth)()
+        moebius_moment_accumulate(M, 0, 0, 1, a, b, c, d, self._p, depth - 1, depth)
+        M.set_immutable()
+        self._cache_powers_filtered[key] = M
+        return M
+
     def _get_powers(self, abcd, emb=None):
+        r"""
+        The matrix whose ``i``-th row holds the first coefficients of
+        `((b + a z)/(d + c z))^i`, modulo `p^{depth-1}`, where
+        ``abcd = [[a, b], [c, d]]``.
+
+        The computation is done in C (see
+        :func:`darmonpoints.moments.moebius_moment_matrix`), falling back to
+        polynomials over `\ZZ/p^{depth-1}` with truncated products and a
+        truncated inverse; the result is the same as with `p`-adic power
+        series.
+        """
         abcd = tuple(abcd.list())
         try:
             return self._cache_powers[abcd]
         except KeyError:
             pass
+        if emb is None:
+            a, b, c, d = abcd
+        else:
+            a, b, c, d = emb(abcd).list()
+        depth = self._depth
+        P = self._poly_ring_mod
+        N = self._pN
+        try:
+            coeffs = [ZZ(o) % N for o in (a, b, c, d)]
+        except (TypeError, ValueError, ArithmeticError):
+            return self._get_powers_reference(abcd, emb)
+        a, b, c, d = coeffs
+        if moebius_moment_matrix is not None:
+            try:
+                x = moebius_moment_matrix(a, b, c, d, N, depth)
+            except ZeroDivisionError:
+                pass
+            else:
+                self._cache_powers[abcd] = x
+                return x
+        r = P([b, a])
+        sinv = P([d, c]).inverse_series_trunc(depth)
+        ratio = r._mul_trunc_(sinv, depth)
+        y = P.one()
+        xlist = [[1] + [0] * (depth - 1)]
+        for ii in range(1, depth):
+            y = y._mul_trunc_(ratio, depth)
+            ylist = [o.lift() for o in y.list()]
+            ylist.extend([0] * (depth - len(ylist)))
+            xlist.append(ylist)
+        x = Matrix(ZZ, depth, depth, xlist)
+        self._cache_powers[abcd] = x
+        return x
+
+    def _get_powers_reference(self, abcd, emb=None):
+        abcd = tuple(abcd)
         R = self._PowerSeries
         if emb is None:
             a, b, c, d = abcd
@@ -430,6 +522,7 @@ class OCVn(Module, UniqueRepresentation):
             )
             xlist.append([ZZ(o) for o in ylist])
         x = Matrix(ZZ, self._depth, self._depth, xlist)
+        return x
         self._cache_powers[abcd] = x
         return x
 
@@ -661,7 +754,8 @@ class AddMeromorphicFunctions(Parent, CachedRepresentation):
     sage: from darmonpoints.homology import Divisors
     sage: from darmonpoints.sarithgroup import BigArithGroup
     sage: padic_printing.mode('val-unit')
-    sage: K.<a> = Qq(7^2,5)
+    sage: R0.<X> = ZZ[]
+    sage: K.<a> = Qq(7^2, 5, modulus=X^2 + 6*X + 3)  # the output depends on the modulus: Sage's default has changed
     sage: G = BigArithGroup(7,1,1,use_shapiro=False, outfile='/dev/null')
     sage: M = AddMeromorphicFunctions(K)
     sage: Div = Divisors(K)

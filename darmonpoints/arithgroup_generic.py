@@ -18,28 +18,26 @@ from sage.matrix.constructor import Matrix
 from sage.matrix.constructor import Matrix as matrix
 from sage.matrix.matrix_space import MatrixSpace
 from sage.misc.cachefunc import cached_method
-from sage.misc.timing import walltime
 from sage.misc.misc_c import prod
 from sage.misc.persist import db
 from sage.misc.sage_eval import sage_eval
+from sage.misc.timing import walltime
 from sage.misc.verbose import get_verbose, set_verbose, verbose
 from sage.modular.arithgroup.congroup_sl2z import SL2Z
 from sage.modular.modsym.p1list import P1List, lift_to_sl2z
-from sage.modules.free_module_element import free_module_element as vector
 from sage.modules.fg_pid.fgp_module import FGP_Module
 from sage.modules.free_module import FreeModule_generic
-from sage.rings.qqbar import AA
-from sage.rings.rational_field import Q as QQ
-from sage.rings.real_mpfr import RR
+from sage.modules.free_module_element import free_module_element as vector
+from sage.rings.complex_mpfr import ComplexField
+from sage.rings.infinity import Infinity
 from sage.rings.integer import Integer
 from sage.rings.integer_ring import Z as ZZ
-from sage.rings.complex_mpfr import ComplexField
-from sage.rings.number_field.number_field import NumberField
-from sage.rings.polynomial.polynomial_ring_constructor import PolynomialRing
-from sage.rings.number_field.number_field import QuadraticField
-from sage.rings.real_mpfr import RealField
-from sage.rings.infinity import Infinity
+from sage.rings.number_field.number_field import NumberField, QuadraticField
 from sage.rings.padics.factory import Qp
+from sage.rings.polynomial.polynomial_ring_constructor import PolynomialRing
+from sage.rings.qqbar import AA
+from sage.rings.rational_field import Q as QQ
+from sage.rings.real_mpfr import RR, RealField
 from sage.structure.element import MultiplicativeGroupElement
 from sage.structure.sage_object import SageObject, load, save
 from sage.structure.unique_representation import UniqueRepresentation
@@ -49,6 +47,7 @@ from .homology_abstract import Abelianization
 
 # from sage.modular.modsym.p1list_nf import lift_to_sl2_Ok, P1NFList
 from .my_p1list_nf import P1NFList, lift_to_sl2_Ok
+from .quatorder import QuaternionAlgebraPari
 from .util import *
 
 
@@ -57,6 +56,50 @@ class ArithGroup_generic(AlgebraicGroup):
 
     def __init__(self, **kwargs):
         super().__init__()
+
+    def _is_pari_backend(self):
+        return getattr(self, "_backend", "magma") == "pari"
+
+    def _init_pari_objects(self, info=None, O_basis=None, intersection=None):
+        r"""
+        Initialize ``self._QA`` (the algebra with PARI data) and ``self._O_mat``
+        (the order, as a matrix in the basis of PARI's maximal order).
+
+        If ``info`` (another group in the same algebra) is given, the order is
+        computed inside the order of ``info`` so that both are compatible.
+        """
+        if info is not None and getattr(info, "_QA", None) is not None:
+            self._QA = info._QA
+        elif self.B.invariants() == (1, 1):
+            # Matrix algebra: the orders are given explicitly by _get_O_basis
+            self._QA = None
+            self._O_mat = None
+            return
+        else:
+            a, b = self.B.invariants()
+            self._QA = QuaternionAlgebraPari(self.F, a, b)
+        QA = self._QA
+        if O_basis is not None:
+            self._O_mat = QA.order_matrix_from_basis([self.B(o) for o in O_basis])
+        elif intersection is not None:
+            self._O_mat = QA.intersect_orders(info._O_mat, intersection._O_mat)
+        elif info is not None and getattr(info, "_O_mat", None) is not None:
+            if self.F is QQ:
+                missing, divides = self.level // info.level, info.level.divides(
+                    self.level
+                )
+            else:
+                missing, divides = self.level / info.level, info.level.divides(
+                    self.level
+                )
+            if divides:
+                self._O_mat = QA.intersect_orders(
+                    info._O_mat, QA.eichler_order_matrix(missing)
+                )
+            else:
+                self._O_mat = QA.eichler_order_matrix(self.level)
+        else:
+            self._O_mat = QA.eichler_order_matrix(self.level)
 
     def base_field(self):
         return self.F
@@ -92,6 +135,8 @@ class ArithGroup_generic(AlgebraicGroup):
     def order_discriminant(self):
         if not hasattr(self.B, "invariants") or self.B.invariants() == (1, 1):
             return self.level
+        elif getattr(self, "_backend", "magma") == "pari":
+            return self.B.discriminant() * self.level
         else:
             O_magma = self._get_O_magma()
             return magma_F_ideal_to_sage(self.F, O_magma.Discriminant(), self.magma)
@@ -117,6 +162,8 @@ class ArithGroup_generic(AlgebraicGroup):
                 for o in tmpObasis_F
                 for i in range(self.F.degree())
             ]
+        elif getattr(self, "_backend", "magma") == "pari":
+            return self._QA.order_basis(self._O_mat)
         else:
             O_magma = self._get_O_magma()
             return [
@@ -248,6 +295,38 @@ class ArithGroup_generic(AlgebraicGroup):
     def _denominator_valuation(self, x, l):
         return max(o.denominator().valuation(l) for o in self._quaternion_to_list(x))
 
+    def _matrix_algebra_padic_splitting(self, P, R):
+        r"""
+        The splitting of `B = (1, 1 / F) = M_2(F)` at the prime ``P`` (of
+        degree one) over the `p`-adic field ``R``, in the matrix model of
+        :meth:`_get_O_basis`: `(1 \pm i)/2` and `(j \pm k)/2` are the matrix
+        units, so that the order (whose lower left entries lie in the level)
+        maps to an Eichler order in `M_2(\ZZ_p)`.
+
+        Returns ``(I, J, K), F_to_local``.
+        """
+        F = self.F
+        if F == QQ:
+            F_to_local = QQ.hom([R.one()])
+        else:
+            P = F.ideal(P)
+            if P.residue_class_degree() != 1:
+                raise NotImplementedError("Only primes of degree one are supported")
+            gbar = ZZ(P.residue_field()(F.gen()))
+            roots = [
+                r
+                for r, _ in F.defining_polynomial().change_ring(R).roots()
+                if (r - gbar).valuation() > 0
+            ]
+            if len(roots) != 1:
+                raise NotImplementedError("Could not determine the embedding F -> Qp")
+            F_to_local = F.hom([roots[0]], check=False)
+        MS = MatrixSpace(R, 2, 2)
+        II = MS([1, 0, 0, -1])
+        JJ = MS([0, 1, 1, 0])
+        KK = MS([0, 1, -1, 0])
+        return (II, JJ, KK), F_to_local
+
     @cached_method
     def _compute_padic_splitting(self, P, prec):  # arithgroup_generic
         verbose("Entering compute_padic_splitting")
@@ -256,6 +335,20 @@ class ArithGroup_generic(AlgebraicGroup):
         except AttributeError:
             prime = P
         R = Qp(prime, prec)
+        if getattr(self, "_backend", "magma") == "pari":
+            if self._QA is None and self.B.invariants() == (1, 1):
+                (II, JJ, KK), F_to_local = self._matrix_algebra_padic_splitting(P, R)
+                self._II, self._JJ, self._KK = II, JJ, KK
+                self._prec = prec
+                return (II, JJ, KK), F_to_local
+            if self.F == QQ:
+                e = ZZ(self.level).valuation(prime)
+            else:
+                e = self.F.ideal(self.level).valuation(P)
+            (II, JJ, KK), F_to_local = self._QA.local_splitting(self._O_mat, P, e, prec)
+            self._II, self._JJ, self._KK = II, JJ, KK
+            self._prec = prec
+            return (II, JJ, KK), F_to_local
         verbose("Calling magma pMatrixRing")
         a, b = self.B.invariants()
         B_magma = self._get_B_magma()
@@ -314,7 +407,13 @@ class ArithGroup_generic(AlgebraicGroup):
         max_length = kwargs.get("max_length", None)
         if random:
             my_iter = (
-                [ZZ.random_element(ngens) for _ in range(1+ZZ.random_element(10, distribution='gaussian').abs())] for _ in ZZ
+                [
+                    ZZ.random_element(ngens)
+                    for _ in range(
+                        1 + ZZ.random_element(10, distribution="gaussian").abs()
+                    )
+                ]
+                for _ in ZZ
             )
         else:
             my_iter = enumerate_words(range(ngens))
@@ -330,10 +429,9 @@ class ArithGroup_generic(AlgebraicGroup):
         TESTS:
 
         sage: from darmonpoints.sarithgroup import ArithGroup
-        sage: magma.eval('SetSeed(2000000)') #  optional - magma
-        ''
-        sage: G = ArithGroup(QQ,6,None,5,magma=Magma()) # optional - magma
-        sage: reps = G.get_hecke_reps(11) # optional - magma
+        sage: set_random_seed(2000000)
+        sage: G = ArithGroup(QQ,6,None,5)
+        sage: reps = G.get_hecke_reps(11)
         """
         if is_infinity(l):
             reps = [self.non_positive_unit()]
@@ -475,11 +573,11 @@ class ArithGroup_generic(AlgebraicGroup):
         return wd
 
     def _calculate_relation(self, wt, separated=False):
-        r'''
+        r"""
         Given a weight vector wt, write it as a linear combination of the relation words,
         and return the corresponding linear combination of the relation words, either as a list of words (if separated=True)
         or as a single word (if separated=False).
-        '''
+        """
         relmat = self.get_relation_matrix()
         relwords = self.get_relation_words()
         num_rels = len(relwords)
@@ -568,13 +666,13 @@ class ArithGroup_generic(AlgebraicGroup):
         while len(oldword) > 0:
             g0 = oldword[0]
             idx = oldword.index(-g0)
-            w0 = oldword[1 : idx]
+            w0 = oldword[1:idx]
             g = oldword[idx]
             w1 = oldword[idx + 1 :]
             w0q = self._element_constructor_(w0).quaternion_rep
             gq = self._element_constructor_([g]).quaternion_rep
             if w0q * gq != gq * w0q:
-                verbose('Found commutator: %s, %s' % (w0, [g]))
+                verbose("Found commutator: %s, %s" % (w0, [g]))
                 commutator_list.append((self([g]), self(w0)))
             oldword = w0 + w1
         return commutator_list
@@ -595,10 +693,13 @@ class ArithGroup_generic(AlgebraicGroup):
         gprime = self(gprimeq)
         gword = tietze_to_syllables(gprime.word_rep)
         rels = self._calculate_relation(
-            get_weight_vector(npow * gprime.word_rep, ngens=len(self.gens())), separated=True
+            get_weight_vector(npow * gprime.word_rep, ngens=len(self.gens())),
+            separated=True,
         )
         # If npow > 1 then add the boundary relating self^npow with npow*self
-        ans = [(-1, [gprimeq**j for j in range(1, npow)], gprimeq)] if npow > 1 else []
+        ans = (
+            [(-1, [gprimeq**j for j in range(1, npow)], gprimeq)] if npow > 1 else []
+        )
 
         num_terms = len(gword)
         jj = 0
@@ -610,7 +711,15 @@ class ArithGroup_generic(AlgebraicGroup):
             gaq = gq**a
             # Add the boundary relating g^a*gprime with g^a + gprime
             if jj < num_terms:
-                ans.extend([(-npow, [gaq], self(syllables_to_tietze(gword[jj:])).quaternion_rep)])
+                ans.extend(
+                    [
+                        (
+                            -npow,
+                            [gaq],
+                            self(syllables_to_tietze(gword[jj:])).quaternion_rep,
+                        )
+                    ]
+                )
             # If a < 0 use the relation g^a = -g^(-a) + del(g^a|g^(-a)) + del(1|1)
             if a < 0:
                 ans.extend([(npow, [gaq**-1], gaq)])
@@ -637,7 +746,17 @@ class ArithGroup_generic(AlgebraicGroup):
                 gaq = gq**a
                 # add the boundary relating g and g'
                 if jj < num_terms:
-                    ans.extend([(-m, [gaq], self(syllables_to_tietze(rel_syllables[jj:])).quaternion_rep)])
+                    ans.extend(
+                        [
+                            (
+                                -m,
+                                [gaq],
+                                self(
+                                    syllables_to_tietze(rel_syllables[jj:])
+                                ).quaternion_rep,
+                            )
+                        ]
+                    )
                 # If a < 0 use the relation g^a = -g^(-a) + del(g^a|g^(-a))
                 ans.extend([(m, [gaq**-1], gaq)] if a < 0 else [])
                 # add the boundaries of g^abs(a)
@@ -652,7 +771,7 @@ class ArithGroup_generic(AlgebraicGroup):
             for g1 in g1list:
                 if self(g1).quaternion_rep == 1:
                     check += i
-                if (self(g1)*self(g2)).quaternion_rep == 1:
+                if (self(g1) * self(g2)).quaternion_rep == 1:
                     check -= i
                 if self(g2).quaternion_rep == 1:
                     check += i

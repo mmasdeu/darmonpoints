@@ -11,25 +11,23 @@ from sage.matrix.constructor import Matrix
 from sage.matrix.constructor import Matrix as matrix
 from sage.misc.cachefunc import cached_method
 from sage.misc.lazy_attribute import lazy_attribute
-from sage.misc.timing import walltime
 from sage.misc.misc_c import prod
 from sage.misc.persist import db
+from sage.misc.timing import walltime
 from sage.modular.arithgroup.congroup_gamma0 import Gamma0_constructor as Gamma0
 from sage.modular.btquotients.btquotient import BruhatTitsTree
 from sage.modular.cusps import Cusp
-from sage.modules.free_module_element import free_module_element as vector
 from sage.modules.free_module import FreeModule_generic
+from sage.modules.free_module_element import free_module_element as vector
 from sage.parallel.decorate import parallel
-from sage.rings.rational_field import Q as QQ
-from sage.rings.real_mpfr import RR
-from sage.rings.integer_ring import Z as ZZ
 from sage.rings.complex_mpfr import ComplexField
-from sage.rings.number_field.number_field import NumberField
-from sage.rings.polynomial.polynomial_ring_constructor import PolynomialRing
-from sage.rings.number_field.number_field import QuadraticField
-from sage.rings.real_mpfr import RealField
 from sage.rings.finite_rings.integer_mod_ring import IntegerModRing as Zmod
+from sage.rings.integer_ring import Z as ZZ
+from sage.rings.number_field.number_field import NumberField, QuadraticField
 from sage.rings.padics.factory import Qp, Qq, Zp
+from sage.rings.polynomial.polynomial_ring_constructor import PolynomialRing
+from sage.rings.rational_field import Q as QQ
+from sage.rings.real_mpfr import RR, RealField
 from sage.structure.element import MultiplicativeGroupElement
 from sage.structure.parent import Parent
 from sage.structure.sage_object import SageObject, load, save
@@ -72,17 +70,13 @@ def PlecticGroup(
     progress_bar = param.get("progress_bar", True)
     sign_at_infinity = param.get("sign_at_infinity", ZZ(1))
 
-    page_path = param.get("page_path", os.path.dirname(__file__))
-    page_path += "/KleinianGroups-1.0/klngpspec"
-    if magma is None:
-        from sage.interfaces.magma import Magma
-
-        magma = Magma()
-        quit_when_done = True
-    else:
-        quit_when_done = False
-    print("Using Magma version : %s" % str(magma.version()))
-    magma.attach_spec(page_path)
+    # Magma is only used when a session is passed (backend='magma')
+    quit_when_done = False
+    if magma is not None:
+        page_path = param.get("page_path", os.path.dirname(__file__))
+        page_path += "/KleinianGroups-1.0/klngpspec"
+        print("Using Magma version : %s" % str(magma.version()))
+        magma.attach_spec(page_path)
 
     a, b = quat_data
     if base is None:
@@ -229,8 +223,25 @@ class PlecticGroup_class(AlgebraicGroup):
         self.GG[1].local_condition = e00
         del self.GG[0]._wp
         del self.GG[1]._wp
-        wp0 = self.GG[0].wp()
-        wp1 = self.GG[1].wp()
+        # The Bruhat-Tits representatives of GG[i] (get_BT_reps) must satisfy
+        # local_condition at the other prime, which is only possible if w_p is
+        # also in Gamma_0 at the other prime. So take w_p in the order of GS
+        # (of level p0 * p1): an element of this Eichler order whose norm
+        # generates p_i is an Atkin-Lehner element of it, and also of the
+        # orders of level p_i.
+        QA = getattr(self.GS, "_QA", None)
+        for Gi, pp in zip(self.GG, [p0, p1]):
+            if QA is not None:
+                cand = QA.normalizer_element_of_norm(
+                    self.GS._O_mat, pp.gens_reduced()[0]
+                )
+                if cand is not None:
+                    try:
+                        Gi.set_wp(cand)
+                        continue
+                    except TypeError:
+                        pass
+            Gi.wp()
 
     def small_group(self):
         return self.GS
@@ -1151,7 +1162,10 @@ def plectic_integral(G, Phi, gamma, prec=40, M=None, sd=None, return_terms=False
     for i in range(2):
         a, b, c, d = emb[i](h, prec).list()
         t0 = Kp(0)
-        C.append(_X_value((a * t0 + b) / (c * t0 + d), taus[i], sd) - _X_value(t0, taus[i], sd))
+        C.append(
+            _X_value((a * t0 + b) / (c * t0 + d), taus[i], sd)
+            - _X_value(t0, taus[i], sd)
+        )
     terms = []
     cov0 = [he for _, he in G.GG[0].get_covering(1)]
     cov1 = [he for _, he in G.GG[1].get_covering(1)]

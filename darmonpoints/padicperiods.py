@@ -1,20 +1,23 @@
-r'''
+r"""
 This file contains functionality to compute p-adic periods of abelian surfaces of GL2-type.
 
-EXAMPLES::
+EXAMPLES:
 
-    sage: from darmonpoints.padicperiods import *
-    sage: from darmonpoints.darmonpoints import construct_homology_cycle
-    sage: prec = 20
-    sage: G = BigArithGroup(5, (1,1), 33, base=QQ, grouptype='PSL2',magma=magma)
-    sage: Coh = ArithCoh(G)
-    sage: (f0, f1), hecke_data = get_twodim_cocycle(Coh, 1)
-    sage: Phi0 = get_overconvergent_class_quaternionic(5, f0, G, prec, 1, 1)
-    sage: Phi1 = get_overconvergent_class_quaternionic(5, f1, G, prec, 1, 1)
-    sage: beta =
-    sage: cycleGn, nn, ell = construct_homology_cycle(5, G, beta, 2*prec, lambda q: Coh.hecke_matrix(q).minpoly(), use_magma=True, magma=magma)
+This example is incomplete (the value of ``beta`` is missing), so it is not
+tested::
 
-'''
+    sage: from darmonpoints.padicperiods import *  # not tested
+    sage: from darmonpoints.darmonpoints import construct_homology_cycle  # not tested
+    sage: prec = 20  # not tested
+    sage: G = BigArithGroup(5, (1,1), 33, base=QQ, grouptype='PSL2')  # not tested
+    sage: Coh = ArithCoh(G)  # not tested
+    sage: (f0, f1), hecke_data = get_twodim_cocycle(Coh, 1)  # not tested
+    sage: Phi0 = get_overconvergent_class_quaternionic(5, f0, G, prec, 1, 1)  # not tested
+    sage: Phi1 = get_overconvergent_class_quaternionic(5, f1, G, prec, 1, 1)  # not tested
+    sage: beta = ...  # not tested
+    sage: cycleGn, nn, ell = construct_homology_cycle(5, G, beta, 2*prec, lambda q: Coh.hecke_matrix(q).minpoly(), use_magma=True)  # not tested
+
+"""
 
 import configparser
 import datetime
@@ -22,6 +25,7 @@ import os
 from itertools import chain, groupby, islice, product, starmap, tee
 
 import pyximport
+from sage.arith.misc import GCD
 from sage.arith.srange import srange
 from sage.matrix.constructor import Matrix, block_diagonal_matrix, block_matrix, matrix
 from sage.misc.banner import version as sage_version
@@ -35,7 +39,6 @@ from .cohomology_arithmetic import *
 from .homology import get_homology_kernel, inverse_shapiro, lattice_homology_cycle
 from .integrals import integrate_H1
 from .sarithgroup import BigArithGroup
-from sage.arith.misc import GCD
 from .util import *
 
 pyximport.install()
@@ -1253,8 +1256,12 @@ def get_pseudo_orthonormal_homology(G, cocycles, hecke_data=None, outfile=None):
             )
 
     else:
+
         def pair(f, xi):
-            return sum(f.evaluate(g) * a for g, a in zip(xi.parent().group().gens(), xi.values()))
+            return sum(
+                f.evaluate(g) * a
+                for g, a in zip(xi.parent().group().gens(), xi.values())
+            )
 
     a00 = pair(f0, ker[0])
     a01 = pair(f0, ker[1])
@@ -1286,13 +1293,19 @@ def get_pseudo_orthonormal_homology(G, cocycles, hecke_data=None, outfile=None):
     # it, since a wrong pairing otherwise propagates silently into the periods.
     # The pairings are with the un-normalized a_ij, hence the factor of `den`.
     expected = determinant * den
-    assert pair(f0, theta1) == expected and pair(f1, theta2) == expected, (
-        "pseudo-orthonormality failed: diagonal is (%s, %s), expected (%s, %s)"
-        % (pair(f0, theta1), pair(f1, theta2), expected, expected)
+    assert (
+        pair(f0, theta1) == expected and pair(f1, theta2) == expected
+    ), "pseudo-orthonormality failed: diagonal is (%s, %s), expected (%s, %s)" % (
+        pair(f0, theta1),
+        pair(f1, theta2),
+        expected,
+        expected,
     )
-    assert pair(f0, theta2) == 0 and pair(f1, theta1) == 0, (
-        "pseudo-orthonormality failed: off-diagonal is (%s, %s), expected (0, 0)"
-        % (pair(f0, theta2), pair(f1, theta1))
+    assert (
+        pair(f0, theta2) == 0 and pair(f1, theta1) == 0
+    ), "pseudo-orthonormality failed: off-diagonal is (%s, %s), expected (0, 0)" % (
+        pair(f0, theta2),
+        pair(f1, theta1),
     )
     return theta1, theta2, determinant
 

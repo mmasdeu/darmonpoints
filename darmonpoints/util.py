@@ -6,11 +6,10 @@ from functools import reduce
 from itertools import chain, groupby, islice, product, starmap, tee
 
 from sage.algebras.quatalg.quaternion_algebra import QuaternionAlgebra
+from sage.arith.functions import lcm
 from sage.arith.misc import divisors
 from sage.arith.misc import kronecker as kronecker_symbol
-from sage.arith.misc import next_prime
-from sage.arith.functions import lcm
-from sage.arith.misc import valuation
+from sage.arith.misc import next_prime, valuation
 from sage.calculus.var import var
 from sage.functions.generalized import sgn
 from sage.functions.transcendental import Function_zeta
@@ -18,28 +17,26 @@ from sage.interfaces.gp import gp
 from sage.libs.pari.all import PariError, pari
 from sage.matrix.constructor import Matrix
 from sage.matrix.constructor import Matrix as matrix
-from sage.misc.cachefunc import cached_method
-from sage.misc.mrange import cartesian_product_iterator
-from sage.misc.cachefunc import cached_function
+from sage.misc.cachefunc import cached_function, cached_method
 from sage.misc.functional import cyclotomic_polynomial
 from sage.misc.latex import LatexExpr, latex
 from sage.misc.misc_c import prod
+from sage.misc.mrange import cartesian_product_iterator
 from sage.misc.sage_eval import sage_eval
 from sage.misc.verbose import get_verbose, set_verbose, verbose
 from sage.modular.modform.constructor import CuspForms, EisensteinForms
 from sage.modules.fg_pid.fgp_module import FGP_Module, FGP_Module_class
-from sage.rings.cc import CC
-from sage.rings.rational_field import Q as QQ
-from sage.rings.real_mpfr import RR
-from sage.rings.integer_ring import Z as ZZ
-from sage.rings.real_mpfr import RealField
 from sage.rings.big_oh import O
+from sage.rings.cc import CC
 from sage.rings.fast_arith import prime_range
 from sage.rings.finite_rings.integer_mod_ring import IntegerModRing, Zmod
 from sage.rings.infinity import Infinity
+from sage.rings.integer_ring import Z as ZZ
 from sage.rings.padics.factory import Qp
 from sage.rings.padics.padic_generic import local_print_mode
 from sage.rings.polynomial.polynomial_ring_constructor import PolynomialRing
+from sage.rings.rational_field import Q as QQ
+from sage.rings.real_mpfr import RR, RealField
 from sage.schemes.elliptic_curves.constructor import (
     EllipticCurve,
     EllipticCurve_from_c4c6,
@@ -61,23 +58,28 @@ def muted(func):
 
 
 def speed_up_padic_inversion(K):
-    r'''
+    r"""
     Work around a slowness in Sage: in a two-step p-adic extension (such as
     Qq(p^2).extension(x^4 + p)) every inversion calls
     ``K.prime_pow.base_ring.change(field=True)``, which goes through the
     p-adic factory and takes most of the time of the inversion. Since
     ``change`` always returns the same (unique) parent for the same arguments,
     cache it on that ring. This does nothing for other kinds of rings.
-    '''
-    for R in [K, getattr(K, 'integer_ring', lambda: None)(), getattr(K, 'fraction_field', lambda: None)()]:
+    """
+    for R in [
+        K,
+        getattr(K, "integer_ring", lambda: None)(),
+        getattr(K, "fraction_field", lambda: None)(),
+    ]:
         try:
             B = R.prime_pow.base_ring
         except AttributeError:
             continue
-        if getattr(B, '_change_is_cached', False):
+        if getattr(B, "_change_is_cached", False):
             continue
         original_change = B.change
         cache = {}
+
         def change(original_change=original_change, cache=cache, **kwds):
             try:
                 key = tuple(sorted(kwds.items()))
@@ -85,8 +87,9 @@ def speed_up_padic_inversion(K):
             except KeyError:
                 ans = cache[key] = original_change(**kwds)
                 return ans
-            except TypeError: # unhashable arguments
+            except TypeError:  # unhashable arguments
                 return original_change(**kwds)
+
         try:
             B.change = change
             B._change_is_cached = True
@@ -351,6 +354,7 @@ def set_immutable(x):
     except AttributeError:
         return x
 
+
 def list_powers(x, M):
     if x is None:
         return x
@@ -360,20 +364,40 @@ def list_powers(x, M):
     return plist
 
 
-
 def act_flt(g, x):
     a, b, c, d = g.list()
     K = x.parent()
     if not K.is_field():
         try:
             K = K.base_ring()
-        except AttributeError: pass
+        except AttributeError:
+            pass
     if is_infinity(x):
         return a / c
     if K(c) * x + K(d) == 0:
         return Infinity
     else:
         return (K(a) * x + K(b)) / (K(c) * x + K(d))
+
+
+def _series_revert(f):
+    r"""
+    The compositional inverse of the power series ``f``.
+
+    Recent versions of Sage call it ``revert`` (``reverse`` is deprecated).
+
+    EXAMPLES::
+
+        sage: from darmonpoints.util import _series_revert
+        sage: R.<q> = PowerSeriesRing(QQ)
+        sage: _series_revert(q + q^2 + O(q^5))
+        q - q^2 + 2*q^3 - 5*q^4 + O(q^5)
+    """
+    try:
+        revert = f.revert
+    except AttributeError:
+        revert = f.reverse
+    return revert()
 
 
 def tate_parameter(E, R):
@@ -385,7 +409,7 @@ def tate_parameter(E, R):
     E4 = EisensteinForms(weight=4).basis()[0]
     Delta = CuspForms(weight=12).basis()[0]
     j = (E4.q_expansion(prec + 7)) ** 3 / Delta.q_expansion(prec + 7)
-    qE = j.inverse().power_series().reverse()(R(1 / jE))
+    qE = _series_revert(j.inverse().power_series())(R(1 / jE))
     return qE
 
 
@@ -445,7 +469,7 @@ def getcoords(E, u, prec=None, R=None, qE=None, qEpows=None, C=None):
             E4 = EisensteinForms(weight=4).basis()[0]
             Delta = CuspForms(weight=12).basis()[0]
             j = (E4.q_expansion(prec + 7)) ** 3 / Delta.q_expansion(prec + 7)
-            qE = j.inverse().power_series().reverse()(R(1 / jE))
+            qE = _series_revert(j.inverse().power_series())(R(1 / jE))
 
     qEval = qE.valuation()
 
@@ -518,7 +542,7 @@ def period_from_coords(R, E, P, prec=20, K_to_Cp=None):
     E4 = EisensteinForms(weight=4).basis()[0]
     Delta = CuspForms(weight=12).basis()[0]
     j = (E4.q_expansion(prec + 7)) ** 3 / Delta.q_expansion(prec + 7)
-    qE = j.inverse().power_series().reverse()(R(1 / jE))
+    qE = _series_revert(j.inverse().power_series())(R(1 / jE))
     sk = lambda q, k, pprec: sum(
         [n**k * q**n / (1 - q**n) for n in range(1, pprec + 1)]
     )
@@ -557,7 +581,7 @@ def period_from_coords(R, E, P, prec=20, K_to_Cp=None):
     return un
 
 
-def our_lindep(V,prec = None, base=None, **kwargs):
+def our_lindep(V, prec=None, base=None, **kwargs):
     if base is None:
         K = V[0].parent()
     else:
@@ -565,38 +589,38 @@ def our_lindep(V,prec = None, base=None, **kwargs):
     V = [K(o) for o in V]
     if prec is None:
         prec = min([o.precision_absolute() for o in V])
-    algorithm = kwargs.get('algorithm','flint')
+    algorithm = kwargs.get("algorithm", "flint")
     field_deg = K.degree()
     p = K.prime()
     pn = p**prec
     n = len(V)
-    M = matrix(ZZ, n+field_deg, field_deg)
+    M = matrix(ZZ, n + field_deg, field_deg)
     for k in range(n):
         r = V[k]
         if field_deg == 1:
-            M[k,0] = ZZ(r.lift()) % pn
+            M[k, 0] = ZZ(r.lift()) % pn
         else:
-            for j,o in enumerate(r.expansion()):
-                for i,u in enumerate(o):
-                    M[k,-1-i] += (p**(j+r.valuation())*u) % pn
+            for j, o in enumerate(r.expansion()):
+                for i, u in enumerate(o):
+                    M[k, -1 - i] += (p ** (j + r.valuation()) * u) % pn
     for i in range(field_deg):
-        M[n+i,-1-i] = pn
+        M[n + i, -1 - i] = pn
     M = M.transpose().change_ring(ZZ)
-    if algorithm == 'magma':
-        magma = kwargs.get('magma', None)
+    if algorithm == "magma":
+        magma = kwargs.get("magma", None)
         if magma is None:
             from sage.interfaces.magma import magma
         tmp = magma(M).Transpose().KernelMatrix().LLL()[1]
-        tmp = tuple(sage_eval(str(tmp).replace(' ', ',')))
+        tmp = tuple(sage_eval(str(tmp).replace(" ", ",")))
     else:
         tmp = M.right_kernel_matrix(proof=False, algorithm=algorithm)
-        verbose('Running LLL', level=2)
+        verbose("Running LLL", level=2)
         tmp = tmp.LLL().row(0)
-        verbose('.. done running LLL', level=2)
+        verbose(".. done running LLL", level=2)
     return list(tmp)[:n]
 
 
-def our_algdep(z, degree, prec=None):
+def our_algdep(z, degree, prec=None, algorithm="pari"):
     if prec is None:
         prec = z.precision_relative()
     field_deg = z.parent().degree()
@@ -613,10 +637,17 @@ def our_algdep(z, degree, prec=None):
     r = 1
     M = matrix(ZZ, n + field_deg, field_deg)
     M[0, -1] = 1  # Encodes 1
+    unramified = field_deg == 1 or z.parent().absolute_e() == 1
     for k in range(1, degree + 1):
         r *= z
         if field_deg == 1:
             M[k, 0] = ZZ(r.lift()) % pn
+        elif unramified:
+            # The coefficients of r in the power basis of the generator (the
+            # same integers as summing the digits of r.expansion(), but
+            # computed in C)
+            for i, u in enumerate(r.polynomial().list()):
+                M[k, -1 - i] = ZZ(u) % pn
         else:
             for j, o in enumerate(r.expansion()):
                 for i, u in enumerate(o):
@@ -625,7 +656,16 @@ def our_algdep(z, degree, prec=None):
         M[n + i, -1 - i] = pn
     verb_lev = get_verbose()
     set_verbose(0)
-    tmp = M.transpose().right_kernel_matrix().change_ring(ZZ).LLL().row(0)
+    if algorithm == "pari":
+        # LLL-reduced integral kernel in one step (much faster than Sage's
+        # kernel + saturation + LLL for these small matrices)
+        K = pari(M.transpose()).matkerint()
+        if len(K) == 0:
+            set_verbose(verb_lev)
+            return R(0)
+        tmp = [ZZ(c) for c in K[0]]
+    else:
+        tmp = M.transpose().right_kernel_matrix().change_ring(ZZ).LLL().row(0)
     set_verbose(verb_lev)
     f = RQ(list(tmp[:n]))(x / ptozval)
     if f.leading_coefficient() < 0:
@@ -1058,7 +1098,28 @@ def recognize_point(x, y, E, F, prec=None, HCF=None, E_over_HCF=None):
         candidate_x = our_algdep(x, E.base_ring().degree() * 2 * hF, prec)
         pol_height = height_polynomial(candidate_x, base=p)
         if pol_height < 0.9 * prec:  # .9 is quite arbitrary...
-            list_candidate_x = [rt for rt, pw in candidate_x.change_ring(HCF).roots()]
+            # A root in HCF has a minimal polynomial over QQ of degree dividing
+            # [HCF : QQ]: factoring over QQ first is much cheaper than finding
+            # the roots over HCF, and random relations are almost always
+            # irreducible of too large degree.
+            # Moreover, if deg(g) = [HCF : QQ] and g has a root in HCF then HCF
+            # is the field generated by it, so disc(g) / disc(HCF) is a square.
+            dH = HCF.absolute_degree()
+            dHCF = HCF.absolute_discriminant() if dH > 1 else 1
+
+            def may_have_roots(g):
+                if dH % g.degree() != 0:
+                    return False
+                if g.degree() == dH and dH > 1:
+                    return (g.discriminant() / dHCF).is_square()
+                return True
+
+            list_candidate_x = [
+                rt
+                for g, _ in candidate_x.change_ring(QQ).factor()
+                if may_have_roots(g)
+                for rt, pw in g.change_ring(HCF).roots()
+            ]
         else:
             list_candidate_x = []
     if len(list_candidate_x) > 0:
@@ -1266,14 +1327,71 @@ def our_nroot(xx, n, K=None, return_all=False):
     else:
         minval = 1
     ppow = p**minval
-    y0list = []
-    if deg == 1:
+    y0list = None
+    zetas = None
+    if minval == 1:
+        # n is prime to p: the residues of the roots are the n-th roots of the
+        # residue of x, found in the residue field, and they lift uniquely.
+        # They are sorted as the search below would find them.
+        try:
+            rbar = x.residue().nth_root(n, all=True)
+            if deg == 1:
+                key = lambda r: (ZZ(r),)
+            else:
+                # The search below writes y0 = a_0 z^(deg-1) + ... + a_(deg-1)
+                zbar = K(z).residue()
+                Minv = matrix(
+                    [(zbar ** (deg - 1 - i))._vector_() for i in range(deg)]
+                ).inverse()
+                key = lambda r: tuple(ZZ(c) for c in r._vector_() * Minv)
+            rbar = sorted(rbar, key=key)
+            if not return_all:
+                rbar = rbar[:1]
+            # (K(r) is only known modulo p: lift it to full precision, or the
+            # Newton iteration below would stop at that precision)
+            y0list = [K(rbar[0]).lift_to_precision()] if rbar else []
+            # The roots differ by m-th roots of unity (m = len(rbar)), which
+            # are Teichmuller lifts: refine only the first root with Newton's
+            # method, and multiply it by the powers of the Teichmuller lift of
+            # a generator of the residual m-th roots of unity.
+            m = len(rbar)
+            if m > 1:
+                k = rbar[0].parent()
+                omega = k.multiplicative_generator() ** ((k.order() - 1) // m)
+                dlog = {}
+                w = k.one()
+                for e in range(m):
+                    dlog[w] = e
+                    w *= omega
+                zeta = K.teichmuller(omega)
+                zpows = [K.one()]
+                for e in range(1, m):
+                    zpows.append(zpows[-1] * zeta)
+                zetas = [zpows[dlog[r / rbar[0]]] for r in rbar]
+            else:
+                zetas = None
+        except (
+            AttributeError,
+            NotImplementedError,
+            TypeError,
+            ValueError,
+            ArithmeticError,
+            ZeroDivisionError,
+            KeyError,
+        ):
+            y0list = None
+            zetas = None
+    if y0list is not None:
+        pass
+    elif deg == 1:
+        y0list = []
         for y0 in range(ppow):
             if (y0**n - x).valuation() >= minval and y0 not in y0list:
                 y0list.append(y0)
                 if not return_all:
                     break
     else:
+        y0list = []
         for avec in product(range(ppow), repeat=deg):
             y0 = avec[0]
             for a in avec[1:]:
@@ -1284,7 +1402,7 @@ def our_nroot(xx, n, K=None, return_all=False):
                     break
     if len(y0list) == 0 and not return_all:
         raise ValueError("Not an n-th power")
-    ans_list = []
+    ys = []
     for y0 in y0list:
         y1 = y0
         y = 0
@@ -1294,13 +1412,20 @@ def our_nroot(xx, n, K=None, return_all=False):
             y = y1
             yn = y**n
             y1 = ((n - 1) * yn + x) * y / (n * yn)
+        ys.append(y)
+    if zetas is not None and ys:
+        ys = [ys[0] * zeta for zeta in zetas]
+    ans_list = []
+    # (with zetas, the roots have distinct residues, so they are distinct)
+    distinct = zetas is not None
+    for y in ys:
         ans = K.uniformizer() ** (ZZ(valp / n)) * y
         if sgn == 1:
-            if ans not in ans_list:
+            if distinct or ans not in ans_list:
                 ans_list.append(ans)
         else:
             ansinv = ans**-1
-            if ansinv not in ans_list:
+            if distinct or ansinv not in ans_list:
                 ans_list.append(ansinv)
     if return_all:
         return ans_list
@@ -1389,6 +1514,7 @@ def get_weight_vector(x, ngens=None):
     if ngens is None:
         ngens = max(weight_vector.keys()) + 1
     return [weight_vector.get(i, 0) for i in range(ngens)]
+
 
 def reduce_word_tietze(word):
     r"""
@@ -1558,12 +1684,62 @@ def module_generators_new(K):
 
 
 @cached_function
+def _generates_relative_integers(K, w):
+    r"""
+    Whether `O_K = O_F[w]` for the quadratic extension ``K`` of ``F``: ``w``
+    is integral and the discriminant of `(1, w)` generates the relative
+    discriminant.
+    """
+    F = K.base_field()
+    if not w.is_integral():
+        return False
+    t = w.trace(F)
+    n = w.norm(F)
+    if t * t - 4 * n == 0:
+        return False
+    return F.ideal(t * t - 4 * n) == K.relative_discriminant()
+
+
 def module_generators(K):
-    x = var("x")
-    y = var("y")
+    r"""
+    Return ``[1, w]`` with `O_K = O_F[w]` for a quadratic extension ``K`` of
+    ``F`` (when the ring of integers is monogenic over `O_F`).
+
+    EXAMPLES::
+
+        sage: from darmonpoints.util import module_generators
+        sage: F.<r> = NumberField(x^3 - x^2 - x + 2)
+        sage: K.<b> = F.extension(polygen(F)^2 - (-3*r^2 + 9*r - 6))
+        sage: one, w = module_generators(K)
+        sage: t, n = w.trace(F), w.norm(F)
+        sage: w.is_integral() and F.ideal(t^2 - 4*n) == K.relative_discriminant()
+        True
+    """
     F = K.base_field()
     if F == QQ:
         return [1, K.maximal_order().ring_generators()[0]]
+    try:
+        ans = _module_generators_rnf(K)
+        if _generates_relative_integers(K, ans[1]):
+            return ans
+    except (TypeError, ValueError, ArithmeticError):
+        pass
+    # Search small integral combinations of a Z-basis of O_K
+    OKbasis = K.maximal_order().basis()
+    for bound in range(1, 6):
+        for coeffs in product(range(-bound, bound + 1), repeat=len(OKbasis)):
+            if max(abs(c) for c in coeffs) != bound:
+                continue
+            w = sum((c * o for c, o in zip(coeffs, OKbasis)), K(0))
+            if _generates_relative_integers(K, w):
+                return [K(1), w]
+    raise NotImplementedError("Could not find a monogenic generator of O_K over O_F")
+
+
+def _module_generators_rnf(K):
+    x = var("x")
+    y = var("y")
+    F = K.base_field()
     f = F.polynomial()
     a = F.gen()
     g = K.relative_polynomial()
@@ -1678,10 +1854,14 @@ def sage_F_ideal_to_magma(F_magma, x):
 
 def magma_F_elt_to_sage(F_sage, x, magma):
     if F_sage != QQ:
+        name = x.name()
+        # Elements of an order (e.g. from TwoElement of an ideal) have
+        # coordinates with respect to the integral basis; coerce them into
+        # the number field first to get coordinates in the power basis.
+        if magma.eval("Type(%s)" % name).strip() == "RngOrdElt":
+            name = "(NumberField(Parent(%s))!%s)" % (name, name)
         return F_sage(
-            sage_eval(
-                magma.eval("[%s[i] : i in [1..%s]]" % (x.name(), F_sage.degree()))
-            )
+            sage_eval(magma.eval("[%s[i] : i in [1..%s]]" % (name, F_sage.degree())))
         )
     else:
         return F_sage(sage_eval(magma.eval("%s" % x.name())))
@@ -1720,8 +1900,78 @@ def magma_F_ideal_to_sage(F_sage, x, magma):
         )
 
 
+def _quaternion_algebra_invariants_pari(F, P, S):
+    r"""
+    Invariants `(a,b)` (integral, in the power basis) of the quaternion algebra
+    over ``F`` ramified exactly at the primes in ``P`` (a list of
+    ``(prime, exponent)``) and the real places in ``S``, computed by PARI.
+
+    Returns ``None`` if ``F`` is not defined by a monic integral polynomial.
+    """
+    from sage.libs.pari import pari
+
+    from .afuch import algab
+
+    if F == QQ or F.degree() == 1:
+        nfpol = pari("y")
+        roots = [0]
+    else:
+        f = F.defining_polynomial()
+        if not (f.is_monic() and all(c in ZZ for c in f.list())):
+            return None
+        nfpol = pari(f.change_ring(QQ)).subst(f.variable_name(), "y")
+        roots = sorted(f.roots(RealField(200), multiplicities=False))
+    nf = pari.nfinit(nfpol)
+    prs = []
+    for pp, _ in P:
+        p = ZZ(pp.norm()).prime_divisors()[0] if F != QQ else ZZ(pp.gen())
+        dec = pari.idealprimedec(nf, p)
+        if F == QQ or F.degree() == 1:
+            prs.append(dec[0])
+            continue
+        for pr in dec:
+            # identify pr with pp via its two-element representation
+            alpha = pari.nfbasistoalg(nf, pr[1]).lift()
+            alpha = F(
+                [QQ(c) for c in alpha.Vecrev()]
+                + [0] * (F.degree() - len(alpha.Vecrev()))
+            )
+            if F.ideal(ZZ(pr[0]), alpha) == pp:
+                prs.append(pr)
+                break
+        else:
+            return None
+    hasse_inf = [0] * len(roots)
+    for v in S:
+        r = v(F.gen())
+        idx = min(range(len(roots)), key=lambda i: (roots[i] - r).abs())
+        hasse_inf[idx] = 1
+    A = pari.alginit(
+        nf, [2, [prs, [QQ(1) / 2] * len(prs)], [QQ(h) / 2 for h in hasse_inf]]
+    )
+    ab = algab(A)
+    ans = []
+    for z in ab:
+        z = pari(z)
+        if z.type() == "t_POLMOD":
+            z = z.lift()
+        if z.type() == "t_POL":
+            coeffs = [QQ(c) for c in z.Vecrev()]
+        else:
+            coeffs = [QQ(z)]
+        if F == QQ:
+            x = QQ(coeffs[0])
+        else:
+            x = F(coeffs + [0] * (F.degree() - len(coeffs)))
+        if not x.is_integral():  # make it integral by scaling with a square
+            d = lcm([QQ(c).denominator() for c in (x.list() if F != QQ else [x])])
+            x *= d**2
+        ans.append(x)
+    return tuple(ans)
+
+
 def quaternion_algebra_invariants_from_ramification(
-    F, I, S=None, optimize_through_magma=True, magma=None
+    F, I, S=None, optimize_through_magma=False, magma=None
 ):
     r"""
     Creates a quaternion algebra over a number field which ramifies exactly at
@@ -1749,39 +1999,52 @@ def quaternion_algebra_invariants_from_ramification(
 
         sage: F.<r> = QuadraticField(5)
         sage: from darmonpoints.util import quaternion_algebra_invariants_from_ramification
-        sage: quaternion_algebra_invariants_from_ramification(F,F.ideal(11),[]); # random #  optional - magma
+        sage: quaternion_algebra_invariants_from_ramification(F,F.ideal(11),[]); # random
         (22, -22*r - 31)
         sage: F.<r> = NumberField(x^2 - x - 24)
         sage: D = F.ideal(106*r + 469)
         sage: S = [F.real_places()[0]]
-        sage: a, b = quaternion_algebra_invariants_from_ramification(F,D,S) #  optional - magma
-        sage: B = QuaternionAlgebra(F,a,b) #  optional - magma
-        sage: B.discriminant() == D #  optional - magma
+        sage: a, b = quaternion_algebra_invariants_from_ramification(F,D,S)
+        sage: B = QuaternionAlgebra(F,a,b)
+        sage: B.discriminant() == D
         True
-        sage: a, b = quaternion_algebra_invariants_from_ramification(F,r+1,[]) #  optional - magma
-        sage: B = QuaternionAlgebra(F,a,b) #  optional - magma
-        sage: B.discriminant() == F.ideal(r + 1) #  optional - magma
+        sage: a, b = quaternion_algebra_invariants_from_ramification(F,r+1,[])
+        sage: B = QuaternionAlgebra(F,a,b)
+        sage: B.discriminant() == F.ideal(r + 1)
         True
-        sage: a,b = B.invariants() #  optional - magma
-        sage: all([v(a) > 0 or v(b) > 0 for v in F.real_places()]) #  optional - magma
+        sage: a,b = B.invariants()
+        sage: all([v(a) > 0 or v(b) > 0 for v in F.real_places()])
         True
 
     The number of ramified places must be even:
 
         sage: F.<r> = NumberField(x^2 - x - 24)
-        sage: a, b = quaternion_algebra_invariants_from_ramification(F,r+4,[]) #  optional - magma
+        sage: a, b = quaternion_algebra_invariants_from_ramification(F,r+4,[])
         Traceback (most recent call last):
         ...
         ValueError: Number of ramified places must be even
     """
     if S is None:
         S = []
+    # An integer i stands for the real place F.real_places()[i]
+    from sage.rings.integer import Integer
+
+    if any(isinstance(v, (int, Integer)) for v in S):
+        places = F.real_places()
+        S = [places[v] if isinstance(v, (int, Integer)) else v for v in S]
     I = F.ideal(I)
     P = I.factor()
     if (len(P) + len(S)) % 2 != 0:
         raise ValueError("Number of ramified places must be even")
     if any([ri > 1 for _, ri in P]):
         raise ValueError("All exponents in the discriminant factorization must be odd")
+
+    if not optimize_through_magma:
+        ans = _quaternion_algebra_invariants_pari(F, P, S)
+        if ans is not None:
+            a, b = ans
+            assert F.ideal(QuaternionAlgebra(F, a, b).discriminant()) == I
+            return a, b
 
     if optimize_through_magma:
         if magma is None:
@@ -1997,6 +2260,46 @@ def weak_approximation(self, I=None, S=None, J=None, T=None):
     assert 0, "Signs not compatible"
 
 
+_frobenius_powers_cache = {}
+
+
+def _frobenius(u):
+    r"""
+    The Frobenius of ``u``, an element of an unramified extension `K` of
+    `\QQ_p`, with the precision of ``u``.
+
+    Computed from the representation `u = p^v \sum c_i g^i` (with integers
+    `c_i`) as `p^v \sum c_i \mathrm{Frob}(g)^i`; this is much faster than
+    ``u.frobenius()`` for FLINT `q`-adic fields. Falls back to
+    ``u.frobenius()`` for other fields.
+
+    EXAMPLES::
+
+        sage: from darmonpoints.util import _frobenius
+        sage: K.<a> = Qq(7^2, 20)
+        sage: u = (3 + 5*a) / (1 + 7*a)
+        sage: _frobenius(u) == u.frobenius()
+        True
+    """
+    K = u.parent()
+    try:
+        poly, v = u._flint_rep_abs()
+    except AttributeError:
+        return u.frobenius()
+    try:
+        Fpows = _frobenius_powers_cache[K]
+    except KeyError:
+        Fg = K.gen().frobenius()
+        Fpows = _frobenius_powers_cache[K] = [K.one(), Fg]
+    c = poly.list()
+    while len(Fpows) < len(c):
+        Fpows.append(Fpows[-1] * Fpows[1])
+    ans = sum((ZZ(ci) * Fpows[i] for i, ci in enumerate(c) if ci != 0), K.zero())
+    if v != 0:
+        ans *= K(K.prime()) ** v
+    return ans.add_bigoh(u.precision_absolute())
+
+
 def recognize_J(
     E,
     J,
@@ -2042,16 +2345,74 @@ def recognize_J(
     CEloc, _ = get_C_and_C2(Eloc, qEpows, Cp, precp)
     EH = E.change_ring(HCF)
     success = False
-    for twopow in twopowlist:
+    tors = E.torsion_order()
+    # For each multiplier, first try without the torsion factor (den^2
+    # candidates instead of (tors * den)^2): the point is only defined up to
+    # torsion anyway, and any point found is checked below.
+    attempts = [(twopow, tf) for twopow in twopowlist for tf in sorted(set([1, tors]))]
+
+    # If the class number of K is 1, a Darmon point satisfies sigma(P) = +-P
+    # (up to torsion), so x(P) lies in the base field: its image in Cp is
+    # fixed by Frobenius. A first pass only runs the (expensive) algebraic
+    # recognition on such candidates; a second pass tries all of them.
+    def x_in_base_field(x):
+        try:
+            if x == 0:
+                return True
+            return (x - _frobenius(x)).valuation() - x.valuation() >= prec - 3
+        except (AttributeError, NotImplementedError, TypeError, ValueError):
+            return True
+
+    # The same condition on the Tate parameter u of the point: frob(u) is
+    # u or u^-1 up to a power of qE (which lies in the base field). This is
+    # tested before computing the coordinates of the candidate.
+    def u_in_base_field(u):
+        try:
+            fu = _frobenius(u)
+            for w in (fu / u, fu * u):
+                v = w.valuation()
+                if v % numqE != 0:
+                    continue
+                k = (v // numqE) * denqE
+                w1 = w / qE**k if k >= 0 else w * qE ** (-k)
+                if w1 == 1 or (w1 - 1).valuation() >= prec - 3:
+                    return True
+            return False
+        except (
+            AttributeError,
+            NotImplementedError,
+            TypeError,
+            ValueError,
+            ZeroDivisionError,
+        ):
+            return True
+
+    vJ = J.valuation()
+    vqE = qE.valuation()
+    try:
+        eCp = Cp(J).parent().ramification_index()
+    except AttributeError:
+        eCp = 1
+    passes = [True, False] if hK == 1 else [False]
+    for prefilter, (twopow, tf) in ((pf, a) for pf in passes for a in attempts):
         success = False
         power = QQ(twopow * known_multiple) ** -1
-        pnum = E.torsion_order() * power.numerator()
-        pden = E.torsion_order() * power.denominator()
+        pnum = tf * power.numerator()
+        pden = tf * power.denominator()
+        # our_nroot returns [] unless the valuation (times the ramification
+        # index) is divisible by pden: test this before computing the powers.
+        Jpnum = J**pnum
         J1list = sum(
-            (our_nroot(J**pnum * qE**i, pden, return_all=True) for i in range(pden)),
+            (
+                our_nroot(Jpnum * qE**i, pden, return_all=True)
+                for i in range(pden)
+                if ((pnum * vJ + i * vqE) * eCp) % pden == 0
+            ),
             [],
         )
         for J1 in J1list:
+            if prefilter and J1 != Cp(1) and not u_in_base_field(J1):
+                continue
             if J1 == Cp(1):
                 candidate = E.change_ring(HCF)(0)
                 verbose("Recognized the point, it is zero!")
@@ -2073,6 +2434,8 @@ def recognize_J(
                     verbose("Recognized the point, it is zero!")
                     success = True
                     break
+                if prefilter and not x_in_base_field(x):
+                    continue
                 success = False
                 prec0 = prec
                 while not success and prec0 > 0.9 * prec:
@@ -2243,12 +2606,17 @@ def simplification_isomorphism(G, return_inverse=False):
 
     I = G.gap().IsomorphismSimplifiedFpGroup()
     domain = G
-    try: # Sagemath >= 10.5
+    try:  # Sagemath >= 10.5
         codomain = I.Range().sage()
         phi = lambda x: codomain(I.ImageElm(x))
-        ans = G.hom(im_gens=[phi(x) for x in G.gap().GeneratorsOfGroup], codomain=codomain, check=False)
-    except NotImplementedError: # Sagemath < 10.5
+        ans = G.hom(
+            im_gens=[phi(x) for x in G.gap().GeneratorsOfGroup],
+            codomain=codomain,
+            check=False,
+        )
+    except NotImplementedError:  # Sagemath < 10.5
         from sage.groups.finitely_presented import wrap_FpGroup
+
         codomain = wrap_FpGroup(I.Range())
         phi = lambda x: codomain(I.ImageElm(x.gap()))
         ans = G.hom(phi, codomain)
@@ -2260,7 +2628,7 @@ def simplification_isomorphism(G, return_inverse=False):
         return ans
 
 
-def update_progress(progress, msg="", barLength=20):    
+def update_progress(progress, msg="", barLength=20):
     if len(msg) > 0:
         msg = "( %s )" % msg
     if isinstance(progress, int):
@@ -2283,6 +2651,60 @@ def update_progress(progress, msg="", barLength=20):
     )
     sys.stdout.write(text)
     sys.stdout.flush()
+
+
+class _ProgressBar:
+    r"""
+    A progress bar for a loop of ``total`` steps, shown with
+    :func:`update_progress`, which redraws only when the percentage changes.
+
+    If ``show`` is ``False``, do nothing.
+
+    EXAMPLES::
+
+        sage: from darmonpoints.util import _ProgressBar
+        sage: bar = _ProgressBar(3, "Working")
+        sage: for _ in range(3):
+        ....:     bar.step()
+        Percent: [--------------------] 0.00% ( Working (0/3) )
+        Percent: [#######-------------] 33.33% ( Working (1/3) )
+        Percent: [#############-------] 66.67% ( Working (2/3) )
+        sage: bar.done()
+        Percent: [####################] 100.00% Done...( Working (3/3) )
+        sage: _ProgressBar(3, "Working", show=False).step()
+    """
+
+    def __init__(self, total, msg, show=True):
+        self._total = max(int(total), 1)
+        self._msg = msg
+        self._show = show
+        self._count = 0
+        self._shown = -1
+
+    def _draw(self):
+        percent = (100 * self._count) // self._total
+        if percent != self._shown:
+            self._shown = percent
+            update_progress(
+                float(self._count) / self._total,
+                "%s (%s/%s)" % (self._msg, self._count, self._total),
+            )
+
+    def step(self, k=1):
+        r"""
+        Call at the beginning of each step (or of each group of ``k`` steps).
+        """
+        if self._show:
+            self._draw()
+            self._count += k
+
+    def done(self):
+        r"""
+        Call after the last step.
+        """
+        if self._show:
+            self._count = self._total
+            self._draw()
 
 
 def selmer_group_iterator(self, S, m, proof=True):
@@ -2438,30 +2860,65 @@ def field_element_pari_to_sage(w, Fp, elt):
     return sage_eval(str(elt), locals={"y": w})
 
 
-def pari_ordmax_basis_to_sage(w, Ap):
-    gp = Ap.parent()
-    Fp = Ap.algcenter()
-    stdbasis = [
-        gp.mattranspose(list(e)) for e in (ZZ ** (4 * Fp[1].poldegree())).basis()
-    ]
-    c = lambda o: field_element_pari_to_sage(w, Fp, o)
-    Omaxbasis = [[c(o) for o in gp.algbasisto1ijk(Ap, e)] for e in stdbasis]
-    return Omaxbasis
-
-
-def sage_order_basis_to_pari(w, Ap, basis):
-    gp = Ap.parent()
-    paribasis = []
-    wcoords = w.coordinates_in_terms_of_powers()
-    for b in basis:
-        coefs = b.coefficient_tuple()
-        bp = gp.alg1ijktobasis(Ap, [QQ["y"](wcoords(o)) for o in coefs])
-        paribasis.append(bp)
-    return gp.matconcat(paribasis)
-
-
 def matrix_is_hyperbolic(g):
     tr = g.trace()
     det = g.determinant()
     return 2 * tr.valuation() < det.valuation()
-    
+
+
+def quadratic_field_embeds_in_quaternion_algebra(K, B):
+    r"""
+    Whether the quadratic extension ``K`` of ``F`` embeds into the quaternion
+    algebra ``B`` over ``F``: no place ramified in ``B`` splits in ``K``.
+
+    EXAMPLES::
+
+        sage: from darmonpoints.util import quadratic_field_embeds_in_quaternion_algebra
+        sage: B = QuaternionAlgebra(6)
+        sage: [quadratic_field_embeds_in_quaternion_algebra(QuadraticField(d), B) for d in [-1, -23, 5, 7, -6]]
+        [True, False, True, False, True]
+    """
+    F = B.base_ring()
+    if F == QQ:
+        d = K.discriminant()
+        if any(kronecker_symbol(d, ell) == 1 for ell in B.ramified_primes()):
+            return False
+        a, b = B.invariants()
+        if a < 0 and b < 0 and d > 0:
+            return False
+        return True
+    n = K.relative_polynomial().discriminant()
+    for P in B.ramified_primes():
+        if len(K.primes_above(P)) > 1:
+            return False
+    a, b = B.invariants()
+    for v in F.real_places():
+        if v(a) < 0 and v(b) < 0 and v(n) > 0:
+            return False
+    return True
+
+
+def ray_class_field_polynomial(K, conductor=1):
+    r"""
+    An absolute defining polynomial (polredabs-reduced) of the ray class field
+    of the absolute number field ``K`` of modulus ``conductor`` times all the
+    real places of ``K``. For a quadratic field and an integer conductor this
+    is the ring class field of that conductor (in the narrow sense).
+
+    EXAMPLES::
+
+        sage: from darmonpoints.util import ray_class_field_polynomial
+        sage: ray_class_field_polynomial(QuadraticField(-23)).degree()
+        6
+        sage: ray_class_field_polynomial(QuadraticField(3)).degree()
+        4
+    """
+    from sage.libs.pari import pari
+
+    f = K.defining_polynomial()
+    bnf = pari.bnfinit(pari(f.change_ring(QQ)).subst(f.variable_name(), "y"), 1)
+    r1 = K.signature()[0]
+    bnr = pari.bnrinit(bnf, [pari(ZZ(conductor)), [1] * r1])
+    pol = pari.bnrclassfield(bnr, 0, 2)
+    pol = pari.polredabs(pol)
+    return PolynomialRing(QQ, "x")([QQ(c) for c in pol.Vecrev()])

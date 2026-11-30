@@ -9,25 +9,24 @@ concurrency:
 
 jobs:
   python-linter:
-    runs-on: ubuntu-20.04
+    runs-on: ubuntu-latest
     steps:
       - name: checkout
-        uses: actions/checkout@v3
+        uses: actions/checkout@v4
         with: { submodules: recursive }
       - name: setup conda environment
-        uses: conda-incubator/setup-miniconda@v2
+        uses: conda-incubator/setup-miniconda@v3
         with:
-          python-version: "${{ matrix.python }}"
-          miniforge-variant: Mambaforge
-      - name: install dependencies
+          miniforge-version: latest
+          activate-environment: test
+          environment-file: environment.yml
+      - name: list packages
         shell: bash -l {0}
-        run: |
-          mamba env update --quiet -n test -f environment.yml
-          conda list
+        run: conda list
       - name: install package
         shell: bash -l {0}
         run: |
-          pip install --no-dependencies .
+          pip install --no-build-isolation --no-dependencies .
       - name: black
         shell: bash -l {0}
         run: |

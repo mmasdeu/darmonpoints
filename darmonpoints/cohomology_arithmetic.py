@@ -16,22 +16,33 @@ sage: from darmonpoints.cohomology_arithmetic import *
 sage: F.<r> = QuadraticField(5)
 sage: P = F.ideal(3/2*r + 1/2)
 sage: D = F.ideal(3)
-sage: abtuple = quaternion_algebra_invariants_from_ramification(F,D,F.real_places()[:1]) #  optional - magma
-sage: G = BigArithGroup(P,abtuple, F.ideal(1), grouptype = 'PSL2',outfile = "/tmp/darmonpoints.tmp") #  optional - magma
-sage: H = ArithCoh(G)           #  optional - magma
-sage: primes = F.primes_of_degree_one_list(10) #  optional - magma
-sage: H.hecke_matrix(primes[0]).charpoly() #  optional - magma
-x^2 - 16
-sage: ell = F.ideal(1/2*r + 5/2) #  optional - magma
-sage: H.hecke_matrix(ell).charpoly() #  optional - magma
-x^2 - 4
+sage: abtuple = quaternion_algebra_invariants_from_ramification(F,D,F.real_places()[:1])
+sage: G = BigArithGroup(P,abtuple, F.ideal(1), grouptype = 'PSL2',outfile = "/tmp/darmonpoints.tmp")
+sage: H = ArithCoh(G)
+sage: primes = F.primes_of_degree_one_list(10)
+sage: H.hecke_matrix(primes[0]).charpoly()
+x^2 + 8*x + 16
+sage: ell = F.ideal(1/2*r + 5/2)
+sage: H.hecke_matrix(ell).charpoly()
+x^2 + 4*x + 4
+
+The Hecke operators are computed with elements of totally positive reduced
+norm, so they commute with the involution at infinity and their eigenvalues
+are the a_q of the elliptic curve of conductor P*D::
+
+sage: E = EllipticCurve(F, [1/2*r + 1/2, 0, 0, -3/2*r - 363/2, 1251/2*r - 4815/2])
+sage: E.conductor() == P * D
+True
+sage: [q.norm() + 1 - E.reduction(q).cardinality() for q in [primes[0], ell]]
+[-4, -2]
 """
+
 import operator
 import os
 from collections import defaultdict
+from copy import deepcopy
 from itertools import chain, groupby, islice, product, starmap, tee
 from time import sleep
-from copy import deepcopy
 
 from sage.arith.all import dedekind_sum, gcd, lcm, xgcd
 from sage.categories.action import Action
@@ -73,6 +84,7 @@ from .ocmodule import OCVn, our_adjuster, ps_adjuster
 from .representations import *
 from .representations import TrivialAction
 from .util import *
+from .util import _ProgressBar
 
 
 def get_overconvergent_class_matrices(
@@ -671,9 +683,7 @@ class ArithCoh(CohomologyGroup, UniqueRepresentation):
                     # x_i * gamma = delta * x_j with delta in the small group,
                     # and the value at the coset x_i is the small-group cocycle
                     # (Shapiro) evaluated at t_g(delta).
-                    delta = hecke_group(
-                        G.get_coset_ti(set_immutable(xi * gamma_q))[0]
-                    )
+                    delta = hecke_group(G.get_coset_ti(set_immutable(xi * gamma_q))[0])
                     newval.append(
                         sum(
                             (
@@ -693,6 +703,14 @@ class ArithCoh(CohomologyGroup, UniqueRepresentation):
                     )
                 vals.append(V(newval))
             return scale * self(vals)
+        if self._trivial_action:
+            # The value at gamma_j is the sum over g of the values at the words
+            # t_g(gamma_j), that is sum_i N[j][i] c(gamma_i), where N[j][i]
+            # counts the occurrences of gamma_i in these words.
+            N = self._trivial_hecke_counts(l, hecke_reps, use_magma)
+            cvals = c._val
+            vals = [sum((m * cvals[i] for i, m in row), V(0)) for row in N]
+            return scale * self(vals)
         vals = [V(0) for gamma in gammas]
         # verbose('Calculating action')
         for j, gamma in enumerate(gammas):
@@ -702,6 +720,38 @@ class ArithCoh(CohomologyGroup, UniqueRepresentation):
                     group.get_hecke_ti(g, gamma, l, use_magma, reps=hecke_reps)
                 )
         return scale * self(vals)
+
+    def _trivial_hecke_counts(self, l, hecke_reps, use_magma):
+        r"""
+        For the trivial action: the list, for each generator `\gamma_j`, of
+        the pairs ``(i, m)`` such that the `l`-th Hecke operator sends a
+        cocycle `c` to the cocycle with value `\sum_i m c(\gamma_i)` at
+        `\gamma_j` (computed once for each list of representatives).
+        """
+        try:
+            cache = self._trivial_hecke_counts_cache
+        except AttributeError:
+            cache = self._trivial_hecke_counts_cache = {}
+        key = (l, use_magma)
+        try:
+            reps, N = cache[key]
+            if reps is hecke_reps:
+                return N
+        except KeyError:
+            pass
+        group = self.group()
+        N = []
+        for gamma in group.gens():
+            counts = defaultdict(int)
+            for g in hecke_reps:
+                x = group.get_hecke_ti(g, gamma, l, use_magma, reps=hecke_reps)
+                if x.parent() is not group:
+                    x = group(x)
+                for i, m in self._word_letter_counts(x.word_rep):
+                    counts[i] += m
+            N.append([(i, m) for i, m in sorted(counts.items()) if m != 0])
+        cache[key] = (hecke_reps, N)
+        return N
 
 
 class ArithAction(Action):
@@ -805,7 +855,6 @@ class CohArbitrary(CohomologyGroup):
                     ans = self.act_by_poly_hecke(ans, r, f0, **kwargs)
             return ZZ(u) * ans
 
-
     def apply_hecke_operator(
         self,
         c,
@@ -840,6 +889,38 @@ class CohArbitrary(CohomologyGroup):
 
 
 ##=================================================================================
+
+
+def _accumulate_products(U, products, p, n, depth, scaled, progress_bar=False):
+    r"""
+    Add to ``U`` the (scaled, if ``scaled``) moment matrices of the products
+    ``(a, b, c, d, targets)``, each one to the blocks ``(r0, c0)`` of its
+    ``targets`` ``(r0, c0, coeff)``, multiplied by ``coeff``.
+
+    The scaled matrices are computed in parallel (see
+    :func:`darmonpoints.moments.moebius_moment_accumulate_scaled_many`), in
+    chunks to show the progress.
+    """
+    from .moments import (
+        get_num_threads,
+        moebius_moment_accumulate,
+        moebius_moment_accumulate_scaled_many,
+    )
+
+    bar = _ProgressBar(len(products), "Building Up matrix", progress_bar)
+    if scaled:
+        chunk = max(16 * get_num_threads(), len(products) // 50, 1)
+        for i in range(0, len(products), chunk):
+            bar.step(len(products[i : i + chunk]))
+            moebius_moment_accumulate_scaled_many(
+                U, products[i : i + chunk], p, n, depth
+            )
+    else:
+        for a, b, c, d, targets in products:
+            bar.step()
+            for r0, c0, coeff in targets:
+                moebius_moment_accumulate(U, r0, c0, coeff, a, b, c, d, p, n, depth)
+    bar.done()
 
 
 class ArithCohOverconvergent(ArithCoh):
@@ -891,6 +972,12 @@ class ArithCohOverconvergent(ArithCoh):
         R = V.base_ring()
         gammas = self.group().gens()
 
+        if Up_reps is None and repslocal is None and self._Up_fast_path_available():
+            ans = self._apply_Up_matrix(c)
+            if scale != 1:
+                ans *= scale
+            return ans
+
         if Up_reps is None:
             Up_reps = self.S_arithgroup().get_Up_reps()
 
@@ -939,6 +1026,289 @@ class ArithCohOverconvergent(ArithCoh):
             ans *= scale
         return ans
 
+    def _Up_fast_path_available(self):
+        r"""
+        Whether `U_p` can be applied through its precomputed matrix, see
+        :meth:`_Up_local_matrix`.
+        """
+        return (
+            isinstance(self.coefficient_module(), OCVn)
+            and not self.use_shapiro()
+            and not self._trivial_action
+            and self._acting_matrix is not None
+        )
+
+    def _Up_local_matrix(self, progress_bar=False):
+        r"""
+        The matrix of `U_p` acting on the values of a cocycle at the generators.
+
+        `U_p` is a linear operator on the space of cocycles, which (in the
+        non-Shapiro setting) are determined by their values at the generators
+        `\gamma_1, \ldots, \gamma_n` of the group. Writing the cocycle as
+        the column vector of the moments of these values, `U_p` acts through
+        the block matrix whose `(j, i)` block is
+
+        .. MATH::
+
+            \sum_k s_k \cdot \partial_i(t_{k,j}),
+
+        where `t_{k,j}` = ``get_hecke_ti(g_k, gamma_j)``, `s_k` is the local
+        image of the `k`-th `U_p` representative and `\partial_i` is the
+        `i`-th Fox derivative, evaluated in the action on the moments.
+
+        The matrix (over `\ZZ`, with entries reduced modulo `p^N`) is computed
+        once and cached, so that iterating `U_p` (as in :meth:`improve`)
+        costs one matrix-vector product per iteration, instead of evaluating
+        the cocycle at `(p+1) n` words each time.
+
+        Each term `s_k \cdot h` (for a monomial `h` of a Fox derivative) is the
+        moment matrix of the product `s_k h` of `2 \times 2` matrices, which
+        agrees with the product of the moment matrices modulo the filtration
+        of overconvergent distributions (the moment `i` is only meaningful
+        modulo `p^{N - i}`), and is much cheaper: `O(N^2)` instead of `O(N^3)`
+        operations. Row `i` of the matrix is computed modulo `p^{N - i}`.
+
+        If ``progress_bar`` is ``True``, show the progress of the construction
+        (which is the most expensive part of :meth:`improve` at high
+        precision).
+        """
+        try:
+            return self._Up_local_matrix_cache
+        except AttributeError:
+            pass
+        self._Up_scaled = False
+        try:
+            U = self._Up_local_matrix_filtration(scaled=True, progress_bar=progress_bar)
+            self._Up_scaled = True
+        except ValueError:
+            # The products s_k h do not satisfy the divisibility conditions
+            # of the scaled matrix
+            try:
+                U = self._Up_local_matrix_filtration(
+                    scaled=False, progress_bar=progress_bar
+                )
+            except (ImportError, ZeroDivisionError):
+                U = self._Up_local_matrix_exact(progress_bar=progress_bar)
+        except (ImportError, ZeroDivisionError):
+            U = self._Up_local_matrix_exact(progress_bar=progress_bar)
+        self._Up_local_matrix_cache = U
+        return U
+
+    def _Up_local_matrix_filtration(self, scaled=True, progress_bar=False):
+        r"""
+        The matrix of :meth:`_Up_local_matrix`, computed with the moment
+        matrices of the products `s_k h` (see there).
+
+        If ``scaled`` is ``True``, return instead the matrix `U'` such that
+        `U = U' \cdot \mathrm{diag}(p^{m'})` (the column of the moment `m'` of
+        `U` is divisible by `p^{m'}`, since `\det(s_k h)` has valuation 1),
+        whose entry in the rows of the moment `m` and the columns of the moment
+        `m'` is only needed modulo `p^{N - m - m'}`, and vanishes if
+        `m + m' \geq N`. This has about a sixth of the digits of `U`. It is
+        applied with :func:`darmonpoints.moments.scaled_matvec`.
+        """
+        from .moments import reduce_scaled_matrix
+
+        V = self.coefficient_module()
+        G = self.group()
+        Gpn = self.S_arithgroup().small_group()
+        depth = V._depth
+        n = depth - 1
+        N = V._pN
+        p = V._p
+        Up_reps = self.S_arithgroup().get_Up_reps()
+        repslocal = self.get_Up_reps_local(V.base_ring().precision_cap())
+        local_s = [sk.matrix() for sk in repslocal]
+        gens = G.gens()
+        ngens = len(gens)
+        U = matrix(ZZ, ngens * depth, ngens * depth)
+        # The same product s_k h appears in several blocks: collect the
+        # coefficients first, and compute each moment matrix once.
+        contributions = {}
+        for j, gamma in enumerate(gens):
+            for k, g in enumerate(Up_reps):
+                x = Gpn.get_hecke_ti(g, gamma)
+                if x.parent() is not G:
+                    x = G(x)
+                fgrad = self.fox_gradient(tuple(x.word_rep))
+                for i, A in enumerate(fgrad):
+                    for h, coeff in A.monomial_coefficients(copy=False).items():
+                        targets = contributions.setdefault((k, h), {})
+                        targets[j, i] = targets.get((j, i), 0) + coeff
+        products = []
+        for (k, h), targets in contributions.items():
+            targets = [
+                (j * depth, i * depth, c) for (j, i), c in targets.items() if c != 0
+            ]
+            if targets:
+                abcd = tuple(ZZ(o) % N for o in (local_s[k] * h.matrix()).list())
+                products.append(abcd + (targets,))
+        _accumulate_products(U, products, p, n, depth, scaled, progress_bar)
+        if scaled:
+            reduce_scaled_matrix(U, p, n, depth)
+            return U
+        return U % N
+
+    def _Up_local_matrix_exact(self, progress_bar=False):
+        r"""
+        The matrix of :meth:`_Up_local_matrix`, computed exactly modulo `p^N`
+        with products of moment matrices.
+        """
+        V = self.coefficient_module()
+        G = self.group()
+        Gpn = self.S_arithgroup().small_group()
+        depth = V._depth
+        N = V._pN
+        Up_reps = self.S_arithgroup().get_Up_reps()
+        repslocal = self.get_Up_reps_local(V.base_ring().precision_cap())
+        local_mats = [V.acting_matrix(sk, depth) for sk in repslocal]
+        ngens = len(G.gens())
+        rows = []
+        bar = _ProgressBar(ngens, "Building Up matrix", progress_bar)
+        for gamma in G.gens():
+            bar.step()
+            blocks = [None] * ngens
+            for Pk, g in zip(local_mats, Up_reps):
+                x = Gpn.get_hecke_ti(g, gamma)
+                if x.parent() is not G:
+                    x = G(x)
+                fgrad = self.fox_gradient(tuple(x.word_rep))
+                for i, A in enumerate(fgrad):
+                    if A.is_zero():
+                        continue
+                    term = (Pk * self.GA_to_local(A)) % N
+                    blocks[i] = term if blocks[i] is None else blocks[i] + term
+            rows.append(
+                [matrix(ZZ, depth, depth, 0) if b is None else b % N for b in blocks]
+            )
+        bar.done()
+        return block_matrix(ZZ, rows, subdivide=False)
+
+    def _apply_Up_matrix(self, c):
+        r"""
+        Apply `U_p` to ``c`` using :meth:`_Up_local_matrix`.
+
+        TESTS:
+
+        The result agrees with the evaluation of ``c`` at the Hecke words,
+        modulo the filtration of overconvergent distributions (the moment `m`
+        is meaningful modulo `p^{N - m}`)::
+
+            sage: from darmonpoints.sarithgroup import BigArithGroup
+            sage: from darmonpoints.cohomology_arithmetic import ArithCoh, get_overconvergent_class_quaternionic, get_cocycle_from_elliptic_curve
+            sage: G = BigArithGroup(13, 6, 1, base=QQ, use_shapiro=False, outfile='/tmp/darmonpoints.tmp')
+            sage: Coh = ArithCoh(G)
+            sage: phiE = get_cocycle_from_elliptic_curve(Coh, EllipticCurve('78a1'), sign=1)
+            sage: Phi = get_overconvergent_class_quaternionic(13, phiE, G, 10, 1, 1, progress_bar=False)
+            sage: CohOC = Phi.parent()
+            sage: CohOC._Up_fast_path_available()
+            True
+            sage: Up_reps = G.get_Up_reps()
+            sage: Phi1 = CohOC.apply_Up(Phi)
+            sage: Phi2 = CohOC.apply_Up(Phi, Up_reps=Up_reps)
+            sage: n = CohOC.coefficient_module()._depth - 1
+            sage: all(((u - v)._val[m, 0].lift()) % 13^(n - m) == 0
+            ....:     for u, v in zip(Phi1.values(), Phi2.values()) for m in range(n))
+            True
+        """
+        V = self.coefficient_module()
+        depth = V._depth
+        N = V._pN
+        w = block_matrix(ZZ, [[o._val.lift()] for o in c.values()], subdivide=False)
+        U = self._Up_local_matrix()
+        if self._Up_scaled:
+            from .moments import scaled_matvec
+
+            Uw = scaled_matvec(U, w, V._p, depth - 1, depth)
+        else:
+            Uw = (U * w) % N
+        R = V._R
+        vals = [
+            V.element_class(
+                V, Matrix(R, depth, 1, Uw.submatrix(i, 0, depth, 1).list()), check=False
+            )
+            for i in range(0, Uw.nrows(), depth)
+        ]
+        return self(vals)
+
+    def _improve_scaled(self, Phi, sign):
+        r"""
+        Same as :meth:`improve`, with the scaled matrix of `U_p` (see
+        :meth:`_Up_local_matrix_filtration`), iterating on the differences.
+
+        The lift is the limit of `h_{k+1} = a_p U_p h_k` (`a_p = \pm 1`), and
+        `h_{k+1} - h_k = (a_p U_p)^k (h_1 - h_0)` gains one `p`-adic digit at
+        each step. Once it is divisible by `p^v`, only the moments `m < N - v`
+        matter, modulo `p^{N - v - m}`, so the products get cheaper as the
+        iteration goes on. The result agrees with :meth:`improve` modulo the
+        filtration of overconvergent distributions.
+
+        Returns ``None`` (without modifying ``Phi``) if the differences do not
+        converge, so that :meth:`improve` falls back to the plain iteration.
+        """
+        from .moments import (
+            divexact_inplace,
+            filtration_valuation,
+            reduce_scaled_matrix,
+            scaled_matvec,
+        )
+
+        V = self.coefficient_module()
+        depth = V._depth
+        n = depth - 1
+        p = V._p
+        N = V._pN
+        eps = 1 if sign is None else ZZ(sign)
+        if eps not in (1, -1):
+            return None
+        Umat = self._Up_local_matrix()
+        h = block_matrix(ZZ, [[o._val.lift()] for o in Phi.values()], subdivide=False)
+        d = eps * scaled_matvec(Umat, h, p, n, depth) - h
+        h = h + d
+        old_v = -1
+        stalled = 0
+        # As v grows, the entries of the matrix are only needed modulo smaller
+        # powers of p: reduce it (in place) from time to time.
+        reduced_to = n
+        while True:
+            v = filtration_valuation(d, p, n, depth)
+            if v >= n:
+                break
+            if 8 * (reduced_to - (n - v)) >= n:
+                reduce_scaled_matrix(Umat, p, n - v, depth)
+                reduced_to = n - v
+            if v <= old_v:
+                stalled += 1
+                if stalled > 3:
+                    if reduced_to < n:
+                        del self._Up_local_matrix_cache
+                    return None
+            else:
+                stalled = 0
+            old_v = v
+            if v > 0:
+                divexact_inplace(d, p**v)
+            d = scaled_matvec(Umat, d, p, n - v, depth)
+            if eps != 1:
+                d = -d
+            if v > 0:
+                d = p**v * d
+            h += d
+        if reduced_to < n:
+            # The cached matrix has lost precision: compute it again if needed
+            del self._Up_local_matrix_cache
+        h = h % N
+        R = V._R
+        vals = [
+            V.element_class(
+                V, Matrix(R, depth, 1, h.submatrix(i, 0, depth, 1).list()), check=False
+            )
+            for i in range(0, h.nrows(), depth)
+        ]
+        ans = self(vals)
+        Phi._val = ans._val
+        return ans
+
     def improve(
         self, Phi, prec=None, sign=None, progress_bar=False, check_convergence=False
     ):
@@ -955,6 +1325,12 @@ class ArithCohOverconvergent(ArithCoh):
         if prec is None:
             prec = U.base_ring().precision_cap()
         assert prec is not None
+        if self._Up_fast_path_available():
+            self._Up_local_matrix(progress_bar=progress_bar)
+            if self._Up_scaled:
+                ans = self._improve_scaled(Phi, sign)
+                if ans is not None:
+                    return ans
         repslocal = self.get_Up_reps_local(prec)
 
         h2 = self.apply_Up(Phi, group=group, scale=1, times=0, progress_bar=False)
@@ -1455,7 +1831,9 @@ class ArithCohBianchi(ArithCoh):
         old_val = current_val - 1
         # After the growing steps the class is already close to the fixed point,
         # so there is no need to force three more steps.
-        while ii < (0 if grown else 3) or (current_val < prec and current_val > old_val):
+        while ii < (0 if grown else 3) or (
+            current_val < prec and current_val > old_val
+        ):
             h1 = h2
             old_val = current_val
             ii += 1
