@@ -18,6 +18,35 @@ from darmonpoints.util import _ProgressBar
 distinguished_open = "Uinf"
 
 
+def _word_terms(G, word):
+    r"""
+    The list of triples ``(i, h, sign)`` such that the value of a
+    (multiplicative) cocycle `c` at the element of ``G`` with Tietze word
+    ``word`` is the product of the `(h \cdot c(\gamma_i))^{sign}`
+    (``h = None`` meaning no action), with the same group elements as in
+    ``_evaluate_word_tietze_naive``.
+    """
+    terms = []
+    if len(word) > 0:
+        a = word[0]
+        if a > 0:
+            terms.append((a - 1, None, 1))
+            h = G.gen(a - 1)
+        else:
+            a0 = -a - 1
+            h = G.gen(a0) ** -1
+            terms.append((a0, h, -1))
+        for a in word[1:]:
+            if a > 0:
+                terms.append((a - 1, h, 1))
+                h = h * G.gen(a - 1)
+            else:
+                a0 = -a - 1
+                h = h * G.gen(a0) ** -1
+                terms.append((a0, h, -1))
+    return terms
+
+
 class OverconvergentDVCocycle(SageObject):
     def __init__(self, G, phi0, base_ring=None):
         self.G = G
@@ -258,6 +287,8 @@ class OverconvergentDVCocycle(SageObject):
         self.phi_even, self.phi_odd = [
             HpMer([to_series(cols, gi) for gi in range(ng)]) for cols in acc
         ]
+        # The scaled logarithms, for _evaluate_at_cycle_log
+        self._log_data = dict(acc=acc, n=n, c=c, ng=ng, dK=dK, I=I, N=N, p=p)
         return
 
     def _Up_terms(self, Up_reps, Up_data):
@@ -278,27 +309,7 @@ class OverconvergentDVCocycle(SageObject):
                 x = Up_data[(g, gamma.quaternion_rep)]
                 if x.parent() is not GGp:
                     x = GGp(x)
-                word = x.word_rep
-                terms = []
-                # Same group elements as in _evaluate_word_tietze_naive
-                if len(word) > 0:
-                    a = word[0]
-                    if a > 0:
-                        terms.append((a - 1, None, 1))
-                        h = GGp.gen(a - 1)
-                    else:
-                        a0 = -a - 1
-                        h = GGp.gen(a0) ** -1
-                        terms.append((a0, h, -1))
-                    for a in word[1:]:
-                        if a > 0:
-                            terms.append((a - 1, h, 1))
-                            h = h * GGp.gen(a - 1)
-                        else:
-                            a0 = -a - 1
-                            h = h * GGp.gen(a0) ** -1
-                            terms.append((a0, h, -1))
-                row.append((terms, GGp(g)))
+                row.append((_word_terms(GGp, x.word_rep), GGp(g)))
             ans.append(row)
         return ans
 
@@ -382,6 +393,105 @@ class OverconvergentDVCocycle(SageObject):
         ]
         return
 
+    def _evaluate_at_cycle_log(self, theta):
+        r"""
+        Same as :meth:`_evaluate_at_cycle`, with the logarithms of the values
+        of the cocycles (computed by :meth:`_improve_log`).
+
+        The value of a cocycle at `g` is a product of the `h \cdot c(\gamma_i)`
+        and their inverses (see :func:`_word_terms`), where `h` acts on a
+        series `f` by `f(h^{-1} z) / f(h^{-1} 0)`. Since the divisors of the
+        cycle have degree zero, the constants cancel, and
+
+        .. MATH::
+
+            \log \prod_{(g, D)} c(g)(D) = \sum_{(g, D)} \sum_{(i, h, s)} s
+            \sum_P n_P L_i(h^{-1} P),
+
+        where `L_i = \log c(\gamma_i) = \sum_m p^{m - c} x_{i,m} z^m`. This is
+        the pairing of the `x_{i,m}` with the power sums of the points
+        `p h^{-1} P`, which are computed (in parallel) with
+        :func:`darmonpoints.moments.mobius_transform_points_many` and
+        :func:`darmonpoints.moments.power_sums_many`. The values are
+        principal units, recovered with the exponential.
+
+        Raise ``AttributeError`` if the logarithms are not available, and
+        ``ValueError`` (or ``ZeroDivisionError``) if some point is not of the
+        expected form.
+        """
+        from darmonpoints.integrals import _weight_classes
+        from darmonpoints.moments import mobius_transform_points_many, power_sums_many
+
+        data = self._log_data
+        acc, n, c, ng, dK, I, N, p = (
+            data[k] for k in ("acc", "n", "c", "ng", "dK", "I", "N", "p")
+        )
+        if p == 2:
+            raise NotImplementedError("p = 2")
+        K = self.K
+        G = self.G
+        GGp = G.small_group()
+        if dK == 2:
+            st = {(r, s, l): v for r, s, l, v in I._structure}
+            t0, t1 = ZZ(st.get((1, 1, 0), 0)), ZZ(st.get((1, 1, 1), 0))
+        else:
+            t0, t1 = ZZ(0), ZZ(0)
+        divisors = []
+        tasks = [[] for _ in range(ng)]
+        mats = {}
+        for g, D in theta:
+            pts = list(D)
+            ns = [ZZ(m) for _, m in pts]
+            if sum(ns) != 0:
+                raise ValueError("The divisors of the cycle must have degree zero")
+            xs = [I._coords(K(P)) for P, _ in pts]
+            kdiv = len(divisors)
+            divisors.append((xs, ns))
+            x = g if g.parent() is GGp else GGp(g)
+            for i, h, sign in _word_terms(GGp, x.word_rep):
+                if h is None:
+                    a, b, cc, d = 1, 0, 0, 1
+                else:
+                    key = h.quaternion_rep
+                    try:
+                        a, b, cc, d = mats[key]
+                    except (KeyError, TypeError):
+                        a, b, cc, d = (
+                            ZZ(o.lift() if hasattr(o, "lift") else o) % N
+                            for o in G.embed(key, n).adjugate().list()
+                        )
+                        try:
+                            mats[key] = (a, b, cc, d)
+                        except TypeError:
+                            pass
+                # z = p (a P + b) / (c P + d) = (A P - C) / (D - B P) / p
+                tasks[i].append((p**2 * a, -cc, -(p**2) * b, d, ZZ(sign), kdiv))
+        problems = []
+        for i in range(ng):
+            pts, ws, _ = mobius_transform_points_many(
+                tasks[i], divisors, p, N, t0, t1, dK, with_constant=False
+            )
+            problems.append(_weight_classes(pts, ws))
+        sums = power_sums_many(problems, n, N, t0, t1, dK)
+        O = I._O
+        ans = []
+        for cols in acc:
+            tot = [ZZ(0)] * dK
+            for i in range(ng):
+                S = sums[i]
+                for m in range(1, n):
+                    xm = [ZZ(cols[r][i * n + m, 0]) for r in range(dK)]
+                    sm = [S[r][m] for r in range(dK)]
+                    if dK == 1:
+                        tot[0] += xm[0] * sm[0]
+                    else:
+                        w = xm[1] * sm[1]
+                        tot[0] += xm[0] * sm[0] + t0 * w
+                        tot[1] += xm[0] * sm[1] + xm[1] * sm[0] + t1 * w
+            logJ = O.element([o % N for o in tot], n) / p**c
+            ans.append(logJ.exp())
+        return tuple(ans)
+
     def evaluate_at_cycle(self, theta, parity):
         ans_even, ans_odd = self._evaluate_at_cycle(theta)
         if parity == "even":
@@ -394,6 +504,16 @@ class OverconvergentDVCocycle(SageObject):
             return ans_even * ans_odd
 
     def _evaluate_at_cycle(self, theta):
+        try:
+            return self._evaluate_at_cycle_log(theta)
+        except (
+            AttributeError,
+            ValueError,
+            TypeError,
+            ZeroDivisionError,
+            NotImplementedError,
+        ) as e:
+            verbose("Not using logarithms to evaluate at the cycle (%s)" % e)
         p = self.G.prime()
         ans_odd = 1
         ans_even = 1

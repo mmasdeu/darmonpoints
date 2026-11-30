@@ -1772,6 +1772,7 @@ ctypedef struct _mobius_args:
     fmpz * ys          # 2 coordinates of each output point
     fmpz * units       # 2 coordinates of the constant of each task
     int * status       # 0 ok, 1 not a unit, 2 not in the maximal ideal
+    int with_constant  # whether to compute the constants
 
 
 cdef void _mobius_worker(slong k, void * vargs) noexcept nogil:
@@ -1802,10 +1803,11 @@ cdef int _mobius_task(_mobius_args * A, slong k, fmpz * tmp, fmpz * v, fmpz * no
     cdef fmpz * x
     cdef fmpz * y
     # beta = b / d
-    if not fmpz_invmod(v + 0, a + 3, O.N):
-        return 1
-    fmpz_mul(v + 0, v + 0, a + 1)
-    fmpz_mod(v + 0, v + 0, O.N)
+    if A.with_constant:
+        if not fmpz_invmod(v + 0, a + 3, O.N):
+            return 1
+        fmpz_mul(v + 0, v + 0, a + 1)
+        fmpz_mod(v + 0, v + 0, O.N)
     fmpz_one(v + 3)
     fmpz_one(v + 5)
     fmpz_one(prefix + 0)
@@ -1813,18 +1815,19 @@ cdef int _mobius_task(_mobius_args * A, slong k, fmpz * tmp, fmpz * v, fmpz * no
         x = A.xs + 2 * (i0 + i)
         y = A.ys + 2 * (out + i)
         nP = A.ns[i0 + i]
-        # e = 1 - x beta: num / den = prod e^{n_P}
-        fmpz_mul(tmp, x, v + 0)
-        fmpz_neg(tmp, tmp)
-        fmpz_add_ui(tmp, tmp, 1)
-        fmpz_mod(v + 1, tmp, O.N)
-        fmpz_mul(tmp, x + 1, v + 0)
-        fmpz_neg(tmp, tmp)
-        fmpz_mod(v + 2, tmp, O.N)
-        if nP > 0:
-            _ok_mul_pow(v + 3, v + 4, v + 1, v + 2, nP, O, tmp)
-        elif nP < 0:
-            _ok_mul_pow(v + 5, v + 6, v + 1, v + 2, -nP, O, tmp)
+        if A.with_constant:
+            # e = 1 - x beta: num / den = prod e^{n_P}
+            fmpz_mul(tmp, x, v + 0)
+            fmpz_neg(tmp, tmp)
+            fmpz_add_ui(tmp, tmp, 1)
+            fmpz_mod(v + 1, tmp, O.N)
+            fmpz_mul(tmp, x + 1, v + 0)
+            fmpz_neg(tmp, tmp)
+            fmpz_mod(v + 2, tmp, O.N)
+            if nP > 0:
+                _ok_mul_pow(v + 3, v + 4, v + 1, v + 2, nP, O, tmp)
+            elif nP < 0:
+                _ok_mul_pow(v + 5, v + 6, v + 1, v + 2, -nP, O, tmp)
         # q = d - b x (stored in y for now), and the prefix products of the norms
         fmpz_mul(tmp, a + 1, x)
         fmpz_sub(tmp, a + 3, tmp)
@@ -1859,6 +1862,8 @@ cdef int _mobius_task(_mobius_args * A, slong k, fmpz * tmp, fmpz * v, fmpz * no
             return 2
         fmpz_divexact(y, y, A.p)
         fmpz_divexact(y + 1, y + 1, A.p)
+    if not A.with_constant:
+        return 0
     # u = (num / den)^coeff
     if A.coeffs[k] < 0:
         fmpz_swap(v + 3, v + 5)
@@ -1873,7 +1878,8 @@ cdef int _mobius_task(_mobius_args * A, slong k, fmpz * tmp, fmpz * v, fmpz * no
     return 0
 
 
-def mobius_transform_points_many(list tasks, list divisors, p, N, t0, t1, slong dK):
+def mobius_transform_points_many(list tasks, list divisors, p, N, t0, t1, slong dK,
+                                 bint with_constant=True):
     r"""
     :func:`mobius_transform_points` for many matrices at once, in parallel.
 
@@ -1883,7 +1889,8 @@ def mobius_transform_points_many(list tasks, list divisors, p, N, t0, t1, slong 
     ``k`` by the matrix `[[a, b], [c, d]]`. Return the list of the
     transformed points of all the tasks, their weights, and the coordinates
     of the product of the constants `(\prod_P (1 - x_P b/d)^{n_P})^{coeff}`
-    of all the tasks.
+    of all the tasks (or ``None`` if ``with_constant`` is ``False``; then `d`
+    need not be a unit).
 
     EXAMPLES::
 
@@ -1904,6 +1911,9 @@ def mobius_transform_points_many(list tasks, list divisors, p, N, t0, t1, slong 
         ....:     P, W, V = mobius_transform_points_many(tasks, divs, p, N, 3, 1, 2)
         ....:     assert (P, W) == (pts, ws) and V[0] + V[1] * G == U
         sage: set_num_threads(old)
+        sage: P2, W2, V2 = mobius_transform_points_many(tasks, divs, p, N, 3, 1, 2, with_constant=False)
+        sage: (P2, W2, V2) == (pts, ws, None)
+        True
     """
     cdef _mobius_args A
     cdef fmpz_t fN, ft0, ft1, fp
@@ -1918,6 +1928,7 @@ def mobius_transform_points_many(list tasks, list divisors, p, N, t0, t1, slong 
     A.O.t0 = ft0
     A.O.t1 = ft1
     A.p = fp
+    A.with_constant = with_constant
     for xs, ns in divisors:
         npts_div += len(xs)
     for tsk in tasks:
@@ -1977,6 +1988,8 @@ def mobius_transform_points_many(list tasks, list divisors, p, N, t0, t1, slong 
                 else:
                     points.append([_from_fmpz(A.ys + 2 * i)])
                 weights.append(c * ns[m])
+        if not with_constant:
+            return points, weights, None
         # product of the constants
         u = _fmpz_vec_init(8)
         try:
