@@ -345,6 +345,7 @@ class CohomologyElement(ModuleElement):
             cache = self._block_cache
         except AttributeError:
             cache = self._block_cache = {}
+        kh = HH._kron_kernel(K, mod)
 
         def block(i):
             v = self._val[i]
@@ -358,6 +359,31 @@ class CohomologyElement(ModuleElement):
             cache[(i, K)] = (v, m)
             return m
 
+        if kh is not None:
+            # The compiled loop (see darmonpoints.kronhorner)
+            loaded = HH._kron_loaded.get(K)
+            if (
+                loaded is None
+                or loaded[0] is not self
+                or any(a is not b for a, b in zip(loaded[1], self._val))
+            ):
+                kh.set_values([[block(j)] for j in range(len(self._val))])
+                HH._kron_loaded[K] = (self, list(self._val))
+            ans = kh.weight_two(word)
+        else:
+            ans = self._horner_blocks_python(word, block, K, mod)
+        if K < d:
+            out = Matrix(ZZ, d, d)
+            out.set_block(0, 0, ans)
+            ans = out
+        return Matrix(ZZ, d * d, 1, ans.list())
+
+    def _horner_blocks_python(self, word, block, K, mod):
+        r"""
+        The loop of ``_evaluate_word_horner_blocks`` in Python, used when the
+        compiled extension ``kronhorner`` is not available.
+        """
+        HH = self.parent()
         ans = None
         for g in reversed(word):
             A2, A1T = HH._letter_factors(g, K)
@@ -370,11 +396,7 @@ class CohomologyElement(ModuleElement):
                     ans = (-(A2 * b * A1T)) % mod
                 else:
                     ans = (A2 * (ans - b) * A1T) % mod
-        if K < d:
-            out = Matrix(ZZ, d, d)
-            out.set_block(0, 0, ans)
-            ans = out
-        return Matrix(ZZ, d * d, 1, ans.list())
+        return ans
 
     def _evaluate_word_tietze_foxgradient(self, word, left_act_by=None):
         HH = self.parent()
@@ -534,6 +556,34 @@ class CohomologyGroup(Module):
             cache.clear()
         cache[g] = ans
         return ans
+
+    def _kron_kernel(self, K, mod):
+        r"""
+        The compiled evaluator of ``darmonpoints.kronhorner`` for the working
+        size K and the modulus ``mod``, with the factors of all the letters,
+        or ``None`` if it is not available.
+        """
+        try:
+            kernels = self._kron_kernels
+        except AttributeError:
+            kernels = self._kron_kernels = {}
+            self._kron_loaded = {}
+        key = (K, mod)
+        if key in kernels:
+            return kernels[key]
+        kh = None
+        try:
+            from .kronhorner import KronHorner
+        except ImportError:
+            KronHorner = None
+        if KronHorner is not None and mod < 2**63:
+            n = len(self.group().gens())
+            kh = KronHorner(mod, K, n, False)
+            for letter in list(range(1, n + 1)) + list(range(-n, 0)):
+                kh.set_letter(letter, list(self._letter_factors(letter, K)))
+        kernels[key] = kh
+        self._kron_loaded.pop(K, None)
+        return kh
 
     def _letter_factors(self, letter, K):
         r"""
