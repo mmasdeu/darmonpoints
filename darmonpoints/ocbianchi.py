@@ -29,6 +29,7 @@ from sage.rings.infinity import Infinity
 from sage.rings.integer_ring import ZZ
 from sage.rings.padics.factory import Zp, ZpCA
 from sage.rings.padics.padic_generic import pAdicGeneric
+from sage.rings.polynomial.polynomial_ring_constructor import PolynomialRing
 from sage.rings.power_series_ring import PowerSeriesRing
 from sage.rings.rational_field import QQ
 from sage.structure.element import Element, ModuleElement, MonoidElement
@@ -197,16 +198,10 @@ class Sigma0SquaredAction(Action):
                 102*X + 45*X^2 + 64*X*Y + 14*X^2*Y + 9*X*Y^2 + 36*X^2*Y^2
 
         """
-        ## Get matrix of g acting on distributions
-        matrix_of_action = mu.parent()._get_powers(g)
-
-        ## Get vector corresponding to mu
-        vector_mu = mu._moments
-
-        acted_moments = (matrix_of_action * vector_mu).change_ring(
-            mu.parent().base_ring()
+        V = mu.parent()
+        return V.element_class(
+            V, V.act_factored(V._factors(g), mu._moments), check=False
         )
-        return mu.parent()(vector(acted_moments))
 
 
 ##===========================================================================================
@@ -634,6 +629,11 @@ class BianchiDistributions(Module, UniqueRepresentation):
         self._depth = depth
         self._pN = self._p ** (depth - 1)
         self._cache_powers = dict()
+        self._cache_factors = dict()
+        # An entry of _cache_factors has 2 depth^2 integers
+        self._cache_factors_maxsize = max(64, 4000000 // (2 * depth**2))
+        self._work = depth
+        self._poly_ring = PolynomialRing(Zmod(p ** (depth - 1)), names="x")
         # Each entry is a depth^2 x depth^2 matrix: bound the memory used
         self._cache_powers_maxsize = max(8, min(2000, 15000000 // depth**4))
         self._unset_coercions_used()
@@ -776,6 +776,7 @@ class BianchiDistributions(Module, UniqueRepresentation):
     def clear_cache(self):
         del self._cache_powers
         self._cache_powers = dict()
+        self._cache_factors = dict()
 
     def is_overconvergent(self):
         return True
@@ -797,7 +798,10 @@ class BianchiDistributions(Module, UniqueRepresentation):
         # Admissible values of x?
         return BianchiDistributionElement(self, x)
 
-    def acting_matrix(self, g, M):
+    def _sigma0squared_of(self, g, M):
+        r"""
+        The element of Sigma_0(p)^2 by which the group element ``g`` acts.
+        """
         G = g.parent()
         try:
             qrep = G.quaternion_to_matrix(g)
@@ -808,7 +812,140 @@ class BianchiDistributions(Module, UniqueRepresentation):
         except AttributeError:
             emb0, emb1 = G.embeddings()
             first, second = emb0(g, M), emb1(g, M)
-        return self._get_powers(self.Sigma0Squared()(first, second))
+        return self.Sigma0Squared()(first, second)
+
+    def acting_matrix(self, g, M):
+        return self._get_powers(self._sigma0squared_of(g, M))
+
+    def acting_factors(self, g, M):
+        r"""
+        The factors (A1, A2) of the action of the group element ``g``, see
+        ``_factors``.
+        """
+        return self._factors(self._sigma0squared_of(g, M))
+
+    ## The action of (g1, g2) in Sigma_0(p)^2 on the moments is a Kronecker
+    ## product: if the moments are the depth x depth matrix m (m[j, i] is the
+    ## moment of x^i y^j), the moments of the translate are A2 m A1^T, where
+    ## A1[i][l] is the coefficient of x^l in ((b + d x)/(a + c x))^i for the
+    ## matrix of g1, and A2 is the same for g2. This needs 2 depth^3
+    ## multiplications and 2 depth^2 integers, instead of depth^4 and depth^4
+    ## when the dense matrix of ``_get_powers`` is used.
+
+    def _one_variable_matrix(self, abcd):
+        r"""
+        The depth x depth integer matrix A (modulo p^(depth-1)) with A[i][l]
+        the coefficient of x^l in ((b + d x)/(a + c x))^i, where
+        ``abcd = (a, b, c, d)``.
+        """
+        a, b, c, d = [ZZ(t) for t in abcd]
+        depth, N = self._depth, self._pN
+        P = self._poly_ring
+        ainv = ZZ(a).inverse_mod(N)
+        q = (-c * ainv) % N
+        # 1 / (a + c x) = ainv * sum (-c ainv)^n x^n
+        geo, qn = [], ZZ(1)
+        for _ in range(depth):
+            geo.append((ainv * qn) % N)
+            qn = (qn * q) % N
+        r = (P([b, d]) * P(geo)).truncate(depth)
+        rows = []
+        pw = P(1)
+        for _ in range(depth):
+            rows.append([ZZ(t) for t in pw.padded_list(depth)])
+            pw = (pw * r).truncate(depth)
+        return Matrix(ZZ, rows)
+
+    def _factors(self, g):
+        r"""
+        The pair of matrices (A1, A2) such that the moments of the translate
+        by the element ``g`` of Sigma_0(p)^2 are A2 m A1^T. They are cached.
+
+        EXAMPLES::
+
+            sage: from darmonpoints.ocbianchi import BianchiDistributions
+            sage: D = BianchiDistributions(11, 3)
+            sage: h = D.Sigma0Squared()([2,3,11,1],[12,1,22,1])
+            sage: A1, A2 = D._factors(h)
+            sage: A2.tensor_product(A1, subdivide=False) % D._pN == D._get_powers(h)
+            True
+        """
+        adj = self._adjuster
+        abcdx = tuple(ZZ(t) for t in adj(g.first_element().matrix()))
+        abcdy = tuple(ZZ(t) for t in adj(g.second_element().matrix()))
+        key = (abcdx, abcdy)
+        try:
+            return self._cache_factors[key]
+        except KeyError:
+            pass
+        ans = (self._one_variable_matrix(abcdx), self._one_variable_matrix(abcdy))
+        if len(self._cache_factors) >= self._cache_factors_maxsize:
+            self._cache_factors.clear()
+        self._cache_factors[key] = ans
+        return ans
+
+    def working_size(self, K=None):
+        r"""
+        A context manager: inside it, the action only computes the K x K block
+        of moments (x^i y^j with i, j < K) and works modulo p^K.
+
+        This is what is needed to compute U_p to the precision at which the
+        iteration of ``ArithCohBianchi.improve`` determines the class at that
+        step: if the moments (i, j) of the input are known modulo
+        p^(K-1-i-j), those of the output are known modulo p^(K-i-j) for
+        i, j < K, because the matrices of Sigma_0(p) are such that
+        p^max(0, l-i) divides A[i][l]. The other moments are set to 0.
+
+        EXAMPLES::
+
+            sage: from darmonpoints.ocbianchi import BianchiDistributions
+            sage: D = BianchiDistributions(11, 4)
+            sage: mu = D.basis_vector((1, 2)) + D.basis_vector((3, 0))
+            sage: h = D.Sigma0Squared()([2,3,11,1],[12,1,22,1])
+            sage: with D.working_size(2):
+            ....:     nu = mu * h
+            sage: all(nu._moments[D.index((i, j)), 0] == 0 for i in range(4) for j in range(4) if i >= 2 or j >= 2)
+            True
+        """
+        import contextlib
+
+        @contextlib.contextmanager
+        def ctx():
+            old = self._work
+            self._work = self._depth if K is None else min(K, self._depth)
+            try:
+                yield self
+            finally:
+                self._work = old
+
+        return ctx()
+
+    def work_modulus(self):
+        r"""
+        The modulus p^K of the moments for the current working size K.
+        """
+        return self._p**self._work if self._work < self._depth else self._pN
+
+    def act_factored(self, factors, col):
+        r"""
+        The action of the element with factors (A1, A2) on the column of
+        moments ``col`` (a depth^2 x 1 integer matrix, the entry j * depth + i
+        being the moment of x^i y^j), as a column matrix modulo the working
+        modulus. Moments outside the working size are set to zero.
+        """
+        depth, K = self._depth, self._work
+        A1, A2 = factors
+        m = Matrix(ZZ, depth, depth, col.list())
+        if K < depth:
+            m = m.submatrix(0, 0, K, K)
+            A1 = A1.submatrix(0, 0, K, K)
+            A2 = A2.submatrix(0, 0, K, K)
+        res = (A2 * m * A1.transpose()) % self.work_modulus()
+        if K < depth:
+            out = Matrix(ZZ, depth, depth)
+            out.set_block(0, 0, res)
+            res = out
+        return Matrix(ZZ, depth * depth, 1, res.list())
 
     def _get_powers(self, g, emb=None):
         r"""
@@ -841,6 +978,42 @@ class BianchiDistributions(Module, UniqueRepresentation):
             [1 0 1 0]
             [7 6 7 6]
         """
+        ## The dense matrix is the Kronecker product of the factors
+        ## (the old computation with power series in two variables is
+        ## ``_get_powers_legacy``).
+        abcdx = tuple(ZZ(t) for t in self._adjuster(g.first_element().matrix()))
+        abcdy = tuple(ZZ(t) for t in self._adjuster(g.second_element().matrix()))
+        try:
+            return self._cache_powers[(abcdx, abcdy)]
+        except KeyError:
+            pass
+        A1, A2 = self._factors(g)
+        matrix_action = A2.tensor_product(A1, subdivide=False) % self._pN
+        # The cache is bounded: evaluating a cocycle on a long word acts by all
+        # the prefixes of the word, which are all different.
+        if len(self._cache_powers) >= self._cache_powers_maxsize:
+            self._cache_powers.clear()
+        self._cache_powers[(abcdx, abcdy)] = matrix_action
+        return matrix_action
+
+    def _get_powers_legacy(self, g, emb=None):
+        r"""
+        The original computation of ``_get_powers`` with power series in two
+        variables, kept to test the Kronecker product against. Its entries are
+        not reduced modulo `p^{depth-1}`, which is all that matters.
+
+        EXAMPLES::
+
+            sage: from darmonpoints.ocbianchi import BianchiDistributions
+            sage: D = BianchiDistributions(11, 4)
+            sage: h = D.Sigma0Squared()([2,3,11,1],[12,1,22,1])
+            sage: D._get_powers(h) == D._get_powers_legacy(h).apply_map(lambda t: t % D._pN)
+            True
+            sage: D = BianchiDistributions(3, 6)
+            sage: h = D.Sigma0Squared()([1, 2, 3, 4], [2, 1, 6, 5])
+            sage: D._get_powers(h) == D._get_powers_legacy(h).apply_map(lambda t: t % D._pN)
+            True
+        """
         ## We want to ultimately compute actions on distributions. The matrix describing the (left)
         ## action of g on distributions is the transpose of the action of adjoint(g) acting on the (left)
         ## of analytic functions, so we start by taking adjoints. Then put the matrix entries into lists
@@ -857,12 +1030,6 @@ class BianchiDistributions(Module, UniqueRepresentation):
         ## We want better keys; keys in Zp are not great. Store them instead in ZZ
         abcdxZZ = tuple(ZZ(t) for t in abcdx)
         abcdyZZ = tuple(ZZ(t) for t in abcdy)
-
-        ## check to see if the action of (g,h) has already been computed and cached
-        try:
-            return self._cache_powers[(abcdxZZ, abcdyZZ)]
-        except KeyError:
-            pass
 
         ## Sanity check output
         verbose(
@@ -927,11 +1094,6 @@ class BianchiDistributions(Module, UniqueRepresentation):
         ## Build matrix . DO NOT TAKE TRANSPOSE, (built this in as a consequence of implementation)
         matrix_action = Matrix(ZZ, matrix_rows)
         # acted_monomials_list = Matrix(R.base_ring(),self._depth,self._depth,acted_monomials_list)#.apply_map(ZZ)
-        # The cache is bounded: evaluating a cocycle on a long word acts by all
-        # the prefixes of the word, which are all different.
-        if len(self._cache_powers) >= self._cache_powers_maxsize:
-            self._cache_powers.clear()
-        self._cache_powers[(abcdxZZ, abcdyZZ)] = matrix_action
         return matrix_action
 
     def _repr_(self):

@@ -2091,12 +2091,75 @@ class ArithGroup_nf_generic(ArithGroup_generic):
 
 
 class ArithGroup_nf_fuchsian(ArithGroup_nf_generic, ArithGroup_fuchsian_generic):
+    # The attributes computed with Magma by ``_init_geometric_data``, which are
+    # saved to (and read from) the file given by the keyword ``filename``.
+    _geometric_attributes = (
+        "_fundamental_domain",
+        "Ugens",
+        "Uside",
+        "ngquats",
+        "gquats",
+        "findex",
+        "fdargs",
+        "minus_one_long",
+        "_relation_words",
+        "_um_relations",
+        "translate",
+        "translate_inv",
+    )
+
+    def _geometric_data_filename(self, filename):
+        r"""
+        The name of the file where the fundamental domain data of this group is
+        kept, built from ``filename``. It depends on the number field, the
+        quaternion algebra, the type of group, the level and the Z-basis of the
+        order (through a hash that is stable across sessions), so that a file
+        is never used for another group.
+        """
+        import hashlib
+
+        data = repr(
+            (
+                self.F.polynomial(),
+                self.F.variable_name(),
+                self.B.invariants(),
+                self._grouptype,
+                self.level.gens_reduced(),
+                [tuple(self._quaternion_to_list(o)) for o in self._get_O_basis()],
+            )
+        )
+        code = hashlib.md5(data.encode()).hexdigest()[:16]
+        return "%s_nffuchsian_%s.sobj" % (filename, code)
+
     def _init_geometric_data(self, timeout=0, **kwargs):  # nf quaternion
         if timeout != 0:
             raise NotImplementedError("Timeout functionality not implemented yet")
         filename = kwargs.get("filename", None)
         if filename is not None:
-            raise NotImplementedError
+            filename = self._geometric_data_filename(filename)
+            try:
+                from sage.misc.persist import load
+
+                geom_dict = load(filename)
+            except OSError:
+                print("Will save fundamental domain data to file %s" % filename)
+                verbose("Will save fundamental domain data to file %s" % filename)
+            else:
+                for ky, val in geom_dict.items():
+                    setattr(self, ky, val)
+                self.pi = 4 * RealField(800)(1).arctan()
+                emb = self.get_archimedean_embedding(1000)
+                self.embgquats = [None] + [emb(g) for g in self.gquats[1:]]
+                self._gens = [
+                    self.element_class(
+                        self, quaternion_rep=g, word_rep=[i + 1], check=False
+                    )
+                    for i, g in enumerate(self.Ugens)
+                ]
+                self._build_relation_groups()
+                verbose("Initialized fundamental domain data from file %s" % filename)
+                print("Initialized fundamental domain data from file %s" % filename)
+                return
         Gm = self.magma.FuchsianGroup(self._O_magma.name())
         self.Gm = Gm  # DEBUG
         FDom_magma = Gm.FundamentalDomain()  # self._D_magma.name()) # Debug
@@ -2159,10 +2222,11 @@ class ArithGroup_nf_fuchsian(ArithGroup_nf_generic, ArithGroup_fuchsian_generic)
             for i, g in enumerate(self.Ugens)
         ]
 
-        temp_relation_words = [
+        self._um_relations = [
             Um.Relations()[n + 1].LHS().ElementToSequence()._sage_()
             for n in range(len(Um.Relations()))
-        ] + [[len(self.Ugens), len(self.Ugens)]]
+        ]
+        temp_relation_words = self._um_relations + [[len(self.Ugens), len(self.Ugens)]]
 
         self._relation_words = []
         for rel in temp_relation_words:
@@ -2174,18 +2238,7 @@ class ArithGroup_nf_fuchsian(ArithGroup_nf_generic, ArithGroup_fuchsian_generic)
                 assert multiply_out(newrel, self.Ugens, self.B.one()) == 1
                 self._relation_words.append(newrel)
 
-        F1 = FreeGroup(names=["x%s" % (i + 1) for i in range(len(self.Uside))])
-        G1 = F1.quotient(
-            [
-                F1(Um.Relations()[i + 1].LHS().ElementToSequence()._sage_())
-                for i in range(len(Um.Relations()))
-            ]
-        )
-        G2 = FreeGroup(
-            names=["y%s" % (i + 1) for i in range(len(self._gens))]
-        ).quotient(self._relation_words)
-        self._G1 = G1
-        self._G2 = G2
+        self._build_relation_groups()
 
         self.translate = [None] + [
             self.magma_word_problem(Gm, g**-1) for g in self.gquats[1:]
@@ -2193,6 +2246,24 @@ class ArithGroup_nf_fuchsian(ArithGroup_nf_generic, ArithGroup_fuchsian_generic)
         self.translate_inv = [None] + [
             [-o for o in reversed(trans)] for trans in self.translate[1:]
         ]
+
+        if filename is not None:
+            from sage.misc.persist import save
+
+            save({ky: getattr(self, ky) for ky in self._geometric_attributes}, filename)
+            verbose("Saved fundamental domain data to file %s" % filename)
+            print("Saved fundamental domain data to file %s" % filename)
+
+    def _build_relation_groups(self):
+        r"""
+        The finitely presented groups ``_G1`` (on the side pairings, with the
+        relations of Magma's group) and ``_G2`` (on the generators).
+        """
+        F1 = FreeGroup(names=["x%s" % (i + 1) for i in range(len(self.Uside))])
+        self._G1 = F1.quotient([F1(r) for r in self._um_relations])
+        self._G2 = FreeGroup(
+            names=["y%s" % (i + 1) for i in range(len(self._gens))]
+        ).quotient(self._relation_words)
 
 
 class ArithGroup_nf_kleinian(ArithGroup_nf_generic):

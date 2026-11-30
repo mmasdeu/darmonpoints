@@ -193,9 +193,13 @@ class CohomologyElement(ModuleElement):
 
     def pair_with_cycle(self, xi, multiplicative=False):
         if multiplicative:
-            return prod(self.evaluate(g).pair_with(a, multiplicative=True) for g, a in xi)
+            return prod(
+                self.evaluate(g).pair_with(a, multiplicative=True) for g, a in xi
+            )
         else:
-            return sum(self.evaluate(g).pair_with(a, multiplicative=False) for g, a in xi)
+            return sum(
+                self.evaluate(g).pair_with(a, multiplicative=False) for g, a in xi
+            )
 
     def evaluate(self, x, left_act_by=None, at_identity=False):
         H = self.parent()
@@ -281,13 +285,23 @@ class CohomologyElement(ModuleElement):
         V = HH.coefficient_module()
         if len(word) == 0:
             return V(0)
+        if left_act_by is None and hasattr(V, "act_factored"):
+            return V(self._evaluate_word_horner_blocks(word))
         if hasattr(self._val[0], "_moments"):
             ff = lambda v: v._moments.lift()
         elif hasattr(self._val[0], "_vector_"):
             ff = lambda v: v._vector_()
         else:
             ff = lambda v: v
-        modulus = getattr(V, "_pN", None)
+        # When the module has the action as a product of two small matrices
+        # (BianchiDistributions) use it: it avoids ever forming the dense matrix.
+        factored = hasattr(V, "act_factored")
+        if factored:
+            act = lambda g, v: V.act_factored(HH.generator_acting_factors(g), v)
+            modulus = V.work_modulus()
+        else:
+            act = lambda g, v: HH.generator_acting_matrix(g) * v
+            modulus = getattr(V, "_pN", None)
         reduce_ = (
             (lambda v: v.apply_map(lambda x: ZZ(x) % modulus))
             if modulus is not None
@@ -300,17 +314,68 @@ class CohomologyElement(ModuleElement):
                 if ans is None:
                     ans = val
                 else:
-                    A = HH.generator_acting_matrix(G.gen(g - 1))
-                    ans = val + A * ans
+                    ans = val + act(G.gen(g - 1), ans)
             else:
                 g0 = -g - 1
-                A = HH.generator_acting_matrix(G.gen(g0) ** -1)
-                val = -(A * ff(self._val[g0]))
-                ans = val if ans is None else val + A * ans
+                val = -act(G.gen(g0) ** -1, ff(self._val[g0]))
+                ans = val if ans is None else val + act(G.gen(g0) ** -1, ans)
             ans = reduce_(ans)
         if left_act_by is not None:
-            ans = HH.generator_acting_matrix(left_act_by) * ans
+            ans = act(left_act_by, ans)
         return V(ans)
+
+    def _evaluate_word_horner_blocks(self, word):
+        r"""
+        The Horner evaluation of ``_evaluate_word_tietze_horner`` for a module
+        whose action is a product of two small matrices (BianchiDistributions,
+        with ``act_factored``), as a column of moments.
+
+        The moments are kept as a K x K matrix (K the working size of the
+        module) during the whole word and reduced with the vectorised ``%``:
+        the cost of the generic loop is dominated by converting between
+        columns and matrices, by the reductions with ``apply_map``, and by
+        looking up the operators by group element (which hashes and compares
+        quaternions), not by the multiplications themselves. Here the
+        operators are looked up by the integer letters of the word.
+        """
+        HH = self.parent()
+        V = HH.coefficient_module()
+        d, K = V._depth, V._work
+        mod = V.work_modulus()
+        try:
+            cache = self._block_cache
+        except AttributeError:
+            cache = self._block_cache = {}
+
+        def block(i):
+            v = self._val[i]
+            hit = cache.get((i, K))
+            if hit is not None and hit[0] is v:
+                return hit[1]
+            m = Matrix(ZZ, d, d, v._moments.list())
+            if K < d:
+                m = m.submatrix(0, 0, K, K)
+            m = m % mod
+            cache[(i, K)] = (v, m)
+            return m
+
+        ans = None
+        for g in reversed(word):
+            A2, A1T = HH._letter_factors(g, K)
+            if g > 0:
+                val = block(g - 1)
+                ans = val if ans is None else (val + A2 * ans * A1T) % mod
+            else:
+                b = block(-g - 1)
+                if ans is None:
+                    ans = (-(A2 * b * A1T)) % mod
+                else:
+                    ans = (A2 * (ans - b) * A1T) % mod
+        if K < d:
+            out = Matrix(ZZ, d, d)
+            out.set_block(0, 0, ans)
+            ans = out
+        return Matrix(ZZ, d * d, 1, ans.list())
 
     def _evaluate_word_tietze_foxgradient(self, word, left_act_by=None):
         HH = self.parent()
@@ -438,6 +503,51 @@ class CohomologyGroup(Module):
             dim = None
         ans = self._acting_matrix(g, dim)
         if len(cache) >= 500:
+            cache.clear()
+        cache[g] = ans
+        return ans
+
+    def _letter_factors(self, letter, K):
+        r"""
+        The pair (A2, A1^T), truncated to K x K, of the action of the
+        generator ``letter`` (a nonzero integer, as in a Tietze word:
+        negative for the inverse of a generator), cached by the letter.
+        """
+        try:
+            cache = self._letter_factors_cache
+        except AttributeError:
+            cache = self._letter_factors_cache = {}
+        try:
+            return cache[(letter, K)]
+        except KeyError:
+            pass
+        G = self.group()
+        g = G.gen(letter - 1) if letter > 0 else G.gen(-letter - 1) ** -1
+        A1, A2 = self.generator_acting_factors(g)
+        if K < A1.nrows():
+            A1, A2 = A1.submatrix(0, 0, K, K), A2.submatrix(0, 0, K, K)
+        ans = (A2, A1.transpose())
+        cache[(letter, K)] = ans
+        return ans
+
+    def generator_acting_factors(self, g):
+        r"""
+        The factors of the action of ``g`` on the coefficient module, when it
+        has ``acting_factors`` (the action is then a Kronecker product, which
+        is much cheaper to store and to apply than its matrix), as used by
+        ``V.act_factored``. The results are cached, with a bounded cache.
+        """
+        try:
+            cache = self._generator_acting_factors_cache
+        except AttributeError:
+            cache = self._generator_acting_factors_cache = {}
+        try:
+            return cache[g]
+        except KeyError:
+            pass
+        V = self.coefficient_module()
+        ans = V.acting_factors(g, V.dimension())
+        if len(cache) >= 5000:
             cache.clear()
         cache[g] = ans
         return ans

@@ -1356,13 +1356,54 @@ class ArithCohBianchi(ArithCoh):
             ans = scale * ans
         return ans
 
-    def improve(self, Phi, prec=None, sign=None, progress_bar=False):
+    def _truncate_to_block(self, c, K, masses):
+        r"""
+        The class with the values of ``c`` restricted to the moments x^i y^j
+        with i, j < K (the others are set to zero), modulo p^K, and with the
+        total masses (the moment (0, 0)) equal to ``masses``.
+        """
+        V = self.coefficient_module()
+        depth, pK = V._depth, V._p**K
+        vals = []
+        for v, mass in zip(c.values(), masses):
+            m = v._moments
+            new = matrix(ZZ, depth * depth, 1)
+            for j in range(K):
+                for i in range(K):
+                    new[j * depth + i, 0] = ZZ(m[j * depth + i, 0]) % pK
+            new[0, 0] = mass
+            vals.append(V(new))
+        return self(vals)
+
+    def improve(
+        self,
+        Phi,
+        prec=None,
+        sign=None,
+        progress_bar=False,
+        growing=True,
+        apply_Up=None,
+    ):
         r"""
 
         Repeatedly applies U_p. Used in lifting theorems: 'improves' the precision of
         an overconvergent lift.
 
         (Applies the Bianchi version of Greenberg's lifting idea)
+
+        INPUT:
+
+        - ``growing`` -- (default: True) work in the first steps with fewer
+          moments and a smaller precision. The step n of the iteration only
+          determines the class modulo the filtration step n + 2, so it can be
+          computed with the moments x^i y^j for i, j < K = n + 2 modulo p^K
+          (see ``BianchiDistributions.working_size``). This reduces the
+          cost of the iteration by about a factor 4. It assumes that ``Phi``
+          is an eigenclass of ``sign * U`` with eigenvalue one, whose total
+          masses are then preserved by every step; this is checked.
+
+        - ``apply_Up`` -- a function that applies ``sign`` times U_p to a class
+          (by default, ``self.apply_Up``); this is for parallel versions.
 
         """
         U = self.coefficient_module()
@@ -1374,7 +1415,29 @@ class ArithCohBianchi(ArithCoh):
         pi, pi_bar = self.P_gen, self.Pbar_gen
         p = pi.norm()
 
-        h2 = self.apply_Up(Phi, group=group, scale=sign, progress_bar=progress_bar)
+        if apply_Up is None:
+            apply_Up = lambda c: self.apply_Up(
+                c, group=group, scale=sign, progress_bar=progress_bar
+            )
+
+        grown = False
+        if growing and hasattr(U, "working_size"):
+            grown = True
+            masses = [ZZ(v._moments[0, 0]) for v in Phi.values()]
+            h = Phi
+            for K in range(2, U._depth):
+                h = self._truncate_to_block(h, K, masses)
+                with U.working_size(K):
+                    h = apply_Up(h)
+                new_masses = [ZZ(v._moments[0, 0]) for v in h.values()]
+                if any((a - b) % U._p**K != 0 for a, b in zip(new_masses, masses)):
+                    raise RuntimeError(
+                        "The total masses are not preserved by U_p: Phi is not an eigenclass of sign * U_p"
+                    )
+                verbose("Applied Up at working size %s" % K)
+            Phi = h
+
+        h2 = apply_Up(Phi)
 
         if progress_bar:
             update_progress(float(0) / float(prec), "f|Up")
@@ -1390,18 +1453,21 @@ class ArithCohBianchi(ArithCoh):
         else:
             verbose("Applied Up once")
         old_val = current_val - 1
-        while ii < 3 or (current_val < prec and current_val > old_val):
+        # After the growing steps the class is already close to the fixed point,
+        # so there is no need to force three more steps.
+        while ii < (0 if grown else 3) or (current_val < prec and current_val > old_val):
             h1 = h2
             old_val = current_val
             ii += 1
-            h2 = self.apply_Up(h1, group=group, scale=sign, progress_bar=progress_bar)
+            h2 = apply_Up(h1)
 
             if progress_bar:
                 update_progress(float(current_val) / float(prec), "f|Up")
             current_val = min(
                 [(u - v).valuation() for u, v in zip(h2.values(), h1.values())]
             )
-            if ii == 2 and current_val <= old_val:
+            # (once the target precision is reached the distance stops growing)
+            if ii == 2 and current_val <= old_val and current_val < prec:
                 raise RuntimeError("Not converging, maybe ap sign is wrong?")
             if progress_bar and ii + 1 <= prec:
                 update_progress(float(current_val) / float(prec), "f|Up")
