@@ -289,6 +289,35 @@
 <span class="n">distinguished_open</span> <span class="o">=</span> <span class="s2">"Uinf"</span>
 
 
+<span class="k">def</span><span class="w"> </span><span class="nf">_word_terms</span><span class="p">(</span><span class="n">G</span><span class="p">,</span> <span class="n">word</span><span class="p">):</span>
+<span class="w">    </span><span class="sa">r</span><span class="sd">"""</span>
+<span class="sd">    The list of triples ``(i, h, sign)`` such that the value of a</span>
+<span class="sd">    (multiplicative) cocycle `c` at the element of ``G`` with Tietze word</span>
+<span class="sd">    ``word`` is the product of the `(h \cdot c(\gamma_i))^{sign}`</span>
+<span class="sd">    (``h = None`` meaning no action), with the same group elements as in</span>
+<span class="sd">    ``_evaluate_word_tietze_naive``.</span>
+<span class="sd">    """</span>
+    <span class="n">terms</span> <span class="o">=</span> <span class="p">[]</span>
+    <span class="k">if</span> <span class="nb">len</span><span class="p">(</span><span class="n">word</span><span class="p">)</span> <span class="o">&gt;</span> <span class="mi">0</span><span class="p">:</span>
+        <span class="n">a</span> <span class="o">=</span> <span class="n">word</span><span class="p">[</span><span class="mi">0</span><span class="p">]</span>
+        <span class="k">if</span> <span class="n">a</span> <span class="o">&gt;</span> <span class="mi">0</span><span class="p">:</span>
+            <span class="n">terms</span><span class="o">.</span><span class="n">append</span><span class="p">((</span><span class="n">a</span> <span class="o">-</span> <span class="mi">1</span><span class="p">,</span> <span class="kc">None</span><span class="p">,</span> <span class="mi">1</span><span class="p">))</span>
+            <span class="n">h</span> <span class="o">=</span> <span class="n">G</span><span class="o">.</span><span class="n">gen</span><span class="p">(</span><span class="n">a</span> <span class="o">-</span> <span class="mi">1</span><span class="p">)</span>
+        <span class="k">else</span><span class="p">:</span>
+            <span class="n">a0</span> <span class="o">=</span> <span class="o">-</span><span class="n">a</span> <span class="o">-</span> <span class="mi">1</span>
+            <span class="n">h</span> <span class="o">=</span> <span class="n">G</span><span class="o">.</span><span class="n">gen</span><span class="p">(</span><span class="n">a0</span><span class="p">)</span> <span class="o">**</span> <span class="o">-</span><span class="mi">1</span>
+            <span class="n">terms</span><span class="o">.</span><span class="n">append</span><span class="p">((</span><span class="n">a0</span><span class="p">,</span> <span class="n">h</span><span class="p">,</span> <span class="o">-</span><span class="mi">1</span><span class="p">))</span>
+        <span class="k">for</span> <span class="n">a</span> <span class="ow">in</span> <span class="n">word</span><span class="p">[</span><span class="mi">1</span><span class="p">:]:</span>
+            <span class="k">if</span> <span class="n">a</span> <span class="o">&gt;</span> <span class="mi">0</span><span class="p">:</span>
+                <span class="n">terms</span><span class="o">.</span><span class="n">append</span><span class="p">((</span><span class="n">a</span> <span class="o">-</span> <span class="mi">1</span><span class="p">,</span> <span class="n">h</span><span class="p">,</span> <span class="mi">1</span><span class="p">))</span>
+                <span class="n">h</span> <span class="o">=</span> <span class="n">h</span> <span class="o">*</span> <span class="n">G</span><span class="o">.</span><span class="n">gen</span><span class="p">(</span><span class="n">a</span> <span class="o">-</span> <span class="mi">1</span><span class="p">)</span>
+            <span class="k">else</span><span class="p">:</span>
+                <span class="n">a0</span> <span class="o">=</span> <span class="o">-</span><span class="n">a</span> <span class="o">-</span> <span class="mi">1</span>
+                <span class="n">h</span> <span class="o">=</span> <span class="n">h</span> <span class="o">*</span> <span class="n">G</span><span class="o">.</span><span class="n">gen</span><span class="p">(</span><span class="n">a0</span><span class="p">)</span> <span class="o">**</span> <span class="o">-</span><span class="mi">1</span>
+                <span class="n">terms</span><span class="o">.</span><span class="n">append</span><span class="p">((</span><span class="n">a0</span><span class="p">,</span> <span class="n">h</span><span class="p">,</span> <span class="o">-</span><span class="mi">1</span><span class="p">))</span>
+    <span class="k">return</span> <span class="n">terms</span>
+
+
 <div class="viewcode-block" id="OverconvergentDVCocycle">
 <a class="viewcode-back" href="../../highlevel.html#darmonpoints.darmonvonk.OverconvergentDVCocycle">[docs]</a>
 <span class="k">class</span><span class="w"> </span><span class="nc">OverconvergentDVCocycle</span><span class="p">(</span><span class="n">SageObject</span><span class="p">):</span>
@@ -537,6 +566,8 @@
         <span class="bp">self</span><span class="o">.</span><span class="n">phi_even</span><span class="p">,</span> <span class="bp">self</span><span class="o">.</span><span class="n">phi_odd</span> <span class="o">=</span> <span class="p">[</span>
             <span class="n">HpMer</span><span class="p">([</span><span class="n">to_series</span><span class="p">(</span><span class="n">cols</span><span class="p">,</span> <span class="n">gi</span><span class="p">)</span> <span class="k">for</span> <span class="n">gi</span> <span class="ow">in</span> <span class="nb">range</span><span class="p">(</span><span class="n">ng</span><span class="p">)])</span> <span class="k">for</span> <span class="n">cols</span> <span class="ow">in</span> <span class="n">acc</span>
         <span class="p">]</span>
+        <span class="c1"># The scaled logarithms, for _evaluate_at_cycle_log</span>
+        <span class="bp">self</span><span class="o">.</span><span class="n">_log_data</span> <span class="o">=</span> <span class="nb">dict</span><span class="p">(</span><span class="n">acc</span><span class="o">=</span><span class="n">acc</span><span class="p">,</span> <span class="n">n</span><span class="o">=</span><span class="n">n</span><span class="p">,</span> <span class="n">c</span><span class="o">=</span><span class="n">c</span><span class="p">,</span> <span class="n">ng</span><span class="o">=</span><span class="n">ng</span><span class="p">,</span> <span class="n">dK</span><span class="o">=</span><span class="n">dK</span><span class="p">,</span> <span class="n">I</span><span class="o">=</span><span class="n">I</span><span class="p">,</span> <span class="n">N</span><span class="o">=</span><span class="n">N</span><span class="p">,</span> <span class="n">p</span><span class="o">=</span><span class="n">p</span><span class="p">)</span>
         <span class="k">return</span>
 
     <span class="k">def</span><span class="w"> </span><span class="nf">_Up_terms</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">Up_reps</span><span class="p">,</span> <span class="n">Up_data</span><span class="p">):</span>
@@ -557,27 +588,7 @@
                 <span class="n">x</span> <span class="o">=</span> <span class="n">Up_data</span><span class="p">[(</span><span class="n">g</span><span class="p">,</span> <span class="n">gamma</span><span class="o">.</span><span class="n">quaternion_rep</span><span class="p">)]</span>
                 <span class="k">if</span> <span class="n">x</span><span class="o">.</span><span class="n">parent</span><span class="p">()</span> <span class="ow">is</span> <span class="ow">not</span> <span class="n">GGp</span><span class="p">:</span>
                     <span class="n">x</span> <span class="o">=</span> <span class="n">GGp</span><span class="p">(</span><span class="n">x</span><span class="p">)</span>
-                <span class="n">word</span> <span class="o">=</span> <span class="n">x</span><span class="o">.</span><span class="n">word_rep</span>
-                <span class="n">terms</span> <span class="o">=</span> <span class="p">[]</span>
-                <span class="c1"># Same group elements as in _evaluate_word_tietze_naive</span>
-                <span class="k">if</span> <span class="nb">len</span><span class="p">(</span><span class="n">word</span><span class="p">)</span> <span class="o">&gt;</span> <span class="mi">0</span><span class="p">:</span>
-                    <span class="n">a</span> <span class="o">=</span> <span class="n">word</span><span class="p">[</span><span class="mi">0</span><span class="p">]</span>
-                    <span class="k">if</span> <span class="n">a</span> <span class="o">&gt;</span> <span class="mi">0</span><span class="p">:</span>
-                        <span class="n">terms</span><span class="o">.</span><span class="n">append</span><span class="p">((</span><span class="n">a</span> <span class="o">-</span> <span class="mi">1</span><span class="p">,</span> <span class="kc">None</span><span class="p">,</span> <span class="mi">1</span><span class="p">))</span>
-                        <span class="n">h</span> <span class="o">=</span> <span class="n">GGp</span><span class="o">.</span><span class="n">gen</span><span class="p">(</span><span class="n">a</span> <span class="o">-</span> <span class="mi">1</span><span class="p">)</span>
-                    <span class="k">else</span><span class="p">:</span>
-                        <span class="n">a0</span> <span class="o">=</span> <span class="o">-</span><span class="n">a</span> <span class="o">-</span> <span class="mi">1</span>
-                        <span class="n">h</span> <span class="o">=</span> <span class="n">GGp</span><span class="o">.</span><span class="n">gen</span><span class="p">(</span><span class="n">a0</span><span class="p">)</span> <span class="o">**</span> <span class="o">-</span><span class="mi">1</span>
-                        <span class="n">terms</span><span class="o">.</span><span class="n">append</span><span class="p">((</span><span class="n">a0</span><span class="p">,</span> <span class="n">h</span><span class="p">,</span> <span class="o">-</span><span class="mi">1</span><span class="p">))</span>
-                    <span class="k">for</span> <span class="n">a</span> <span class="ow">in</span> <span class="n">word</span><span class="p">[</span><span class="mi">1</span><span class="p">:]:</span>
-                        <span class="k">if</span> <span class="n">a</span> <span class="o">&gt;</span> <span class="mi">0</span><span class="p">:</span>
-                            <span class="n">terms</span><span class="o">.</span><span class="n">append</span><span class="p">((</span><span class="n">a</span> <span class="o">-</span> <span class="mi">1</span><span class="p">,</span> <span class="n">h</span><span class="p">,</span> <span class="mi">1</span><span class="p">))</span>
-                            <span class="n">h</span> <span class="o">=</span> <span class="n">h</span> <span class="o">*</span> <span class="n">GGp</span><span class="o">.</span><span class="n">gen</span><span class="p">(</span><span class="n">a</span> <span class="o">-</span> <span class="mi">1</span><span class="p">)</span>
-                        <span class="k">else</span><span class="p">:</span>
-                            <span class="n">a0</span> <span class="o">=</span> <span class="o">-</span><span class="n">a</span> <span class="o">-</span> <span class="mi">1</span>
-                            <span class="n">h</span> <span class="o">=</span> <span class="n">h</span> <span class="o">*</span> <span class="n">GGp</span><span class="o">.</span><span class="n">gen</span><span class="p">(</span><span class="n">a0</span><span class="p">)</span> <span class="o">**</span> <span class="o">-</span><span class="mi">1</span>
-                            <span class="n">terms</span><span class="o">.</span><span class="n">append</span><span class="p">((</span><span class="n">a0</span><span class="p">,</span> <span class="n">h</span><span class="p">,</span> <span class="o">-</span><span class="mi">1</span><span class="p">))</span>
-                <span class="n">row</span><span class="o">.</span><span class="n">append</span><span class="p">((</span><span class="n">terms</span><span class="p">,</span> <span class="n">GGp</span><span class="p">(</span><span class="n">g</span><span class="p">)))</span>
+                <span class="n">row</span><span class="o">.</span><span class="n">append</span><span class="p">((</span><span class="n">_word_terms</span><span class="p">(</span><span class="n">GGp</span><span class="p">,</span> <span class="n">x</span><span class="o">.</span><span class="n">word_rep</span><span class="p">),</span> <span class="n">GGp</span><span class="p">(</span><span class="n">g</span><span class="p">)))</span>
             <span class="n">ans</span><span class="o">.</span><span class="n">append</span><span class="p">(</span><span class="n">row</span><span class="p">)</span>
         <span class="k">return</span> <span class="n">ans</span>
 
@@ -661,6 +672,105 @@
         <span class="p">]</span>
         <span class="k">return</span>
 
+    <span class="k">def</span><span class="w"> </span><span class="nf">_evaluate_at_cycle_log</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">theta</span><span class="p">):</span>
+<span class="w">        </span><span class="sa">r</span><span class="sd">"""</span>
+<span class="sd">        Same as :meth:`_evaluate_at_cycle`, with the logarithms of the values</span>
+<span class="sd">        of the cocycles (computed by :meth:`_improve_log`).</span>
+
+<span class="sd">        The value of a cocycle at `g` is a product of the `h \cdot c(\gamma_i)`</span>
+<span class="sd">        and their inverses (see :func:`_word_terms`), where `h` acts on a</span>
+<span class="sd">        series `f` by `f(h^{-1} z) / f(h^{-1} 0)`. Since the divisors of the</span>
+<span class="sd">        cycle have degree zero, the constants cancel, and</span>
+
+<span class="sd">        .. MATH::</span>
+
+<span class="sd">            \log \prod_{(g, D)} c(g)(D) = \sum_{(g, D)} \sum_{(i, h, s)} s</span>
+<span class="sd">            \sum_P n_P L_i(h^{-1} P),</span>
+
+<span class="sd">        where `L_i = \log c(\gamma_i) = \sum_m p^{m - c} x_{i,m} z^m`. This is</span>
+<span class="sd">        the pairing of the `x_{i,m}` with the power sums of the points</span>
+<span class="sd">        `p h^{-1} P`, which are computed (in parallel) with</span>
+<span class="sd">        :func:`darmonpoints.moments.mobius_transform_points_many` and</span>
+<span class="sd">        :func:`darmonpoints.moments.power_sums_many`. The values are</span>
+<span class="sd">        principal units, recovered with the exponential.</span>
+
+<span class="sd">        Raise ``AttributeError`` if the logarithms are not available, and</span>
+<span class="sd">        ``ValueError`` (or ``ZeroDivisionError``) if some point is not of the</span>
+<span class="sd">        expected form.</span>
+<span class="sd">        """</span>
+        <span class="kn">from</span><span class="w"> </span><span class="nn">darmonpoints.integrals</span><span class="w"> </span><span class="kn">import</span> <span class="n">_weight_classes</span>
+        <span class="kn">from</span><span class="w"> </span><span class="nn">darmonpoints.moments</span><span class="w"> </span><span class="kn">import</span> <span class="n">mobius_transform_points_many</span><span class="p">,</span> <span class="n">power_sums_many</span>
+
+        <span class="n">data</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">_log_data</span>
+        <span class="n">acc</span><span class="p">,</span> <span class="n">n</span><span class="p">,</span> <span class="n">c</span><span class="p">,</span> <span class="n">ng</span><span class="p">,</span> <span class="n">dK</span><span class="p">,</span> <span class="n">I</span><span class="p">,</span> <span class="n">N</span><span class="p">,</span> <span class="n">p</span> <span class="o">=</span> <span class="p">(</span>
+            <span class="n">data</span><span class="p">[</span><span class="n">k</span><span class="p">]</span> <span class="k">for</span> <span class="n">k</span> <span class="ow">in</span> <span class="p">(</span><span class="s2">"acc"</span><span class="p">,</span> <span class="s2">"n"</span><span class="p">,</span> <span class="s2">"c"</span><span class="p">,</span> <span class="s2">"ng"</span><span class="p">,</span> <span class="s2">"dK"</span><span class="p">,</span> <span class="s2">"I"</span><span class="p">,</span> <span class="s2">"N"</span><span class="p">,</span> <span class="s2">"p"</span><span class="p">)</span>
+        <span class="p">)</span>
+        <span class="k">if</span> <span class="n">p</span> <span class="o">==</span> <span class="mi">2</span><span class="p">:</span>
+            <span class="k">raise</span> <span class="ne">NotImplementedError</span><span class="p">(</span><span class="s2">"p = 2"</span><span class="p">)</span>
+        <span class="n">K</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">K</span>
+        <span class="n">G</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">G</span>
+        <span class="n">GGp</span> <span class="o">=</span> <span class="n">G</span><span class="o">.</span><span class="n">small_group</span><span class="p">()</span>
+        <span class="k">if</span> <span class="n">dK</span> <span class="o">==</span> <span class="mi">2</span><span class="p">:</span>
+            <span class="n">st</span> <span class="o">=</span> <span class="p">{(</span><span class="n">r</span><span class="p">,</span> <span class="n">s</span><span class="p">,</span> <span class="n">l</span><span class="p">):</span> <span class="n">v</span> <span class="k">for</span> <span class="n">r</span><span class="p">,</span> <span class="n">s</span><span class="p">,</span> <span class="n">l</span><span class="p">,</span> <span class="n">v</span> <span class="ow">in</span> <span class="n">I</span><span class="o">.</span><span class="n">_structure</span><span class="p">}</span>
+            <span class="n">t0</span><span class="p">,</span> <span class="n">t1</span> <span class="o">=</span> <span class="n">ZZ</span><span class="p">(</span><span class="n">st</span><span class="o">.</span><span class="n">get</span><span class="p">((</span><span class="mi">1</span><span class="p">,</span> <span class="mi">1</span><span class="p">,</span> <span class="mi">0</span><span class="p">),</span> <span class="mi">0</span><span class="p">)),</span> <span class="n">ZZ</span><span class="p">(</span><span class="n">st</span><span class="o">.</span><span class="n">get</span><span class="p">((</span><span class="mi">1</span><span class="p">,</span> <span class="mi">1</span><span class="p">,</span> <span class="mi">1</span><span class="p">),</span> <span class="mi">0</span><span class="p">))</span>
+        <span class="k">else</span><span class="p">:</span>
+            <span class="n">t0</span><span class="p">,</span> <span class="n">t1</span> <span class="o">=</span> <span class="n">ZZ</span><span class="p">(</span><span class="mi">0</span><span class="p">),</span> <span class="n">ZZ</span><span class="p">(</span><span class="mi">0</span><span class="p">)</span>
+        <span class="n">divisors</span> <span class="o">=</span> <span class="p">[]</span>
+        <span class="n">tasks</span> <span class="o">=</span> <span class="p">[[]</span> <span class="k">for</span> <span class="n">_</span> <span class="ow">in</span> <span class="nb">range</span><span class="p">(</span><span class="n">ng</span><span class="p">)]</span>
+        <span class="n">mats</span> <span class="o">=</span> <span class="p">{}</span>
+        <span class="k">for</span> <span class="n">g</span><span class="p">,</span> <span class="n">D</span> <span class="ow">in</span> <span class="n">theta</span><span class="p">:</span>
+            <span class="n">pts</span> <span class="o">=</span> <span class="nb">list</span><span class="p">(</span><span class="n">D</span><span class="p">)</span>
+            <span class="n">ns</span> <span class="o">=</span> <span class="p">[</span><span class="n">ZZ</span><span class="p">(</span><span class="n">m</span><span class="p">)</span> <span class="k">for</span> <span class="n">_</span><span class="p">,</span> <span class="n">m</span> <span class="ow">in</span> <span class="n">pts</span><span class="p">]</span>
+            <span class="k">if</span> <span class="nb">sum</span><span class="p">(</span><span class="n">ns</span><span class="p">)</span> <span class="o">!=</span> <span class="mi">0</span><span class="p">:</span>
+                <span class="k">raise</span> <span class="ne">ValueError</span><span class="p">(</span><span class="s2">"The divisors of the cycle must have degree zero"</span><span class="p">)</span>
+            <span class="n">xs</span> <span class="o">=</span> <span class="p">[</span><span class="n">I</span><span class="o">.</span><span class="n">_coords</span><span class="p">(</span><span class="n">K</span><span class="p">(</span><span class="n">P</span><span class="p">))</span> <span class="k">for</span> <span class="n">P</span><span class="p">,</span> <span class="n">_</span> <span class="ow">in</span> <span class="n">pts</span><span class="p">]</span>
+            <span class="n">kdiv</span> <span class="o">=</span> <span class="nb">len</span><span class="p">(</span><span class="n">divisors</span><span class="p">)</span>
+            <span class="n">divisors</span><span class="o">.</span><span class="n">append</span><span class="p">((</span><span class="n">xs</span><span class="p">,</span> <span class="n">ns</span><span class="p">))</span>
+            <span class="n">x</span> <span class="o">=</span> <span class="n">g</span> <span class="k">if</span> <span class="n">g</span><span class="o">.</span><span class="n">parent</span><span class="p">()</span> <span class="ow">is</span> <span class="n">GGp</span> <span class="k">else</span> <span class="n">GGp</span><span class="p">(</span><span class="n">g</span><span class="p">)</span>
+            <span class="k">for</span> <span class="n">i</span><span class="p">,</span> <span class="n">h</span><span class="p">,</span> <span class="n">sign</span> <span class="ow">in</span> <span class="n">_word_terms</span><span class="p">(</span><span class="n">GGp</span><span class="p">,</span> <span class="n">x</span><span class="o">.</span><span class="n">word_rep</span><span class="p">):</span>
+                <span class="k">if</span> <span class="n">h</span> <span class="ow">is</span> <span class="kc">None</span><span class="p">:</span>
+                    <span class="n">a</span><span class="p">,</span> <span class="n">b</span><span class="p">,</span> <span class="n">cc</span><span class="p">,</span> <span class="n">d</span> <span class="o">=</span> <span class="mi">1</span><span class="p">,</span> <span class="mi">0</span><span class="p">,</span> <span class="mi">0</span><span class="p">,</span> <span class="mi">1</span>
+                <span class="k">else</span><span class="p">:</span>
+                    <span class="n">key</span> <span class="o">=</span> <span class="n">h</span><span class="o">.</span><span class="n">quaternion_rep</span>
+                    <span class="k">try</span><span class="p">:</span>
+                        <span class="n">a</span><span class="p">,</span> <span class="n">b</span><span class="p">,</span> <span class="n">cc</span><span class="p">,</span> <span class="n">d</span> <span class="o">=</span> <span class="n">mats</span><span class="p">[</span><span class="n">key</span><span class="p">]</span>
+                    <span class="k">except</span> <span class="p">(</span><span class="ne">KeyError</span><span class="p">,</span> <span class="ne">TypeError</span><span class="p">):</span>
+                        <span class="n">a</span><span class="p">,</span> <span class="n">b</span><span class="p">,</span> <span class="n">cc</span><span class="p">,</span> <span class="n">d</span> <span class="o">=</span> <span class="p">(</span>
+                            <span class="n">ZZ</span><span class="p">(</span><span class="n">o</span><span class="o">.</span><span class="n">lift</span><span class="p">()</span> <span class="k">if</span> <span class="nb">hasattr</span><span class="p">(</span><span class="n">o</span><span class="p">,</span> <span class="s2">"lift"</span><span class="p">)</span> <span class="k">else</span> <span class="n">o</span><span class="p">)</span> <span class="o">%</span> <span class="n">N</span>
+                            <span class="k">for</span> <span class="n">o</span> <span class="ow">in</span> <span class="n">G</span><span class="o">.</span><span class="n">embed</span><span class="p">(</span><span class="n">key</span><span class="p">,</span> <span class="n">n</span><span class="p">)</span><span class="o">.</span><span class="n">adjugate</span><span class="p">()</span><span class="o">.</span><span class="n">list</span><span class="p">()</span>
+                        <span class="p">)</span>
+                        <span class="k">try</span><span class="p">:</span>
+                            <span class="n">mats</span><span class="p">[</span><span class="n">key</span><span class="p">]</span> <span class="o">=</span> <span class="p">(</span><span class="n">a</span><span class="p">,</span> <span class="n">b</span><span class="p">,</span> <span class="n">cc</span><span class="p">,</span> <span class="n">d</span><span class="p">)</span>
+                        <span class="k">except</span> <span class="ne">TypeError</span><span class="p">:</span>
+                            <span class="k">pass</span>
+                <span class="c1"># z = p (a P + b) / (c P + d) = (A P - C) / (D - B P) / p</span>
+                <span class="n">tasks</span><span class="p">[</span><span class="n">i</span><span class="p">]</span><span class="o">.</span><span class="n">append</span><span class="p">((</span><span class="n">p</span><span class="o">**</span><span class="mi">2</span> <span class="o">*</span> <span class="n">a</span><span class="p">,</span> <span class="o">-</span><span class="n">cc</span><span class="p">,</span> <span class="o">-</span><span class="p">(</span><span class="n">p</span><span class="o">**</span><span class="mi">2</span><span class="p">)</span> <span class="o">*</span> <span class="n">b</span><span class="p">,</span> <span class="n">d</span><span class="p">,</span> <span class="n">ZZ</span><span class="p">(</span><span class="n">sign</span><span class="p">),</span> <span class="n">kdiv</span><span class="p">))</span>
+        <span class="n">problems</span> <span class="o">=</span> <span class="p">[]</span>
+        <span class="k">for</span> <span class="n">i</span> <span class="ow">in</span> <span class="nb">range</span><span class="p">(</span><span class="n">ng</span><span class="p">):</span>
+            <span class="n">pts</span><span class="p">,</span> <span class="n">ws</span><span class="p">,</span> <span class="n">_</span> <span class="o">=</span> <span class="n">mobius_transform_points_many</span><span class="p">(</span>
+                <span class="n">tasks</span><span class="p">[</span><span class="n">i</span><span class="p">],</span> <span class="n">divisors</span><span class="p">,</span> <span class="n">p</span><span class="p">,</span> <span class="n">N</span><span class="p">,</span> <span class="n">t0</span><span class="p">,</span> <span class="n">t1</span><span class="p">,</span> <span class="n">dK</span><span class="p">,</span> <span class="n">with_constant</span><span class="o">=</span><span class="kc">False</span>
+            <span class="p">)</span>
+            <span class="n">problems</span><span class="o">.</span><span class="n">append</span><span class="p">(</span><span class="n">_weight_classes</span><span class="p">(</span><span class="n">pts</span><span class="p">,</span> <span class="n">ws</span><span class="p">))</span>
+        <span class="n">sums</span> <span class="o">=</span> <span class="n">power_sums_many</span><span class="p">(</span><span class="n">problems</span><span class="p">,</span> <span class="n">n</span><span class="p">,</span> <span class="n">N</span><span class="p">,</span> <span class="n">t0</span><span class="p">,</span> <span class="n">t1</span><span class="p">,</span> <span class="n">dK</span><span class="p">)</span>
+        <span class="n">O</span> <span class="o">=</span> <span class="n">I</span><span class="o">.</span><span class="n">_O</span>
+        <span class="n">ans</span> <span class="o">=</span> <span class="p">[]</span>
+        <span class="k">for</span> <span class="n">cols</span> <span class="ow">in</span> <span class="n">acc</span><span class="p">:</span>
+            <span class="n">tot</span> <span class="o">=</span> <span class="p">[</span><span class="n">ZZ</span><span class="p">(</span><span class="mi">0</span><span class="p">)]</span> <span class="o">*</span> <span class="n">dK</span>
+            <span class="k">for</span> <span class="n">i</span> <span class="ow">in</span> <span class="nb">range</span><span class="p">(</span><span class="n">ng</span><span class="p">):</span>
+                <span class="n">S</span> <span class="o">=</span> <span class="n">sums</span><span class="p">[</span><span class="n">i</span><span class="p">]</span>
+                <span class="k">for</span> <span class="n">m</span> <span class="ow">in</span> <span class="nb">range</span><span class="p">(</span><span class="mi">1</span><span class="p">,</span> <span class="n">n</span><span class="p">):</span>
+                    <span class="n">xm</span> <span class="o">=</span> <span class="p">[</span><span class="n">ZZ</span><span class="p">(</span><span class="n">cols</span><span class="p">[</span><span class="n">r</span><span class="p">][</span><span class="n">i</span> <span class="o">*</span> <span class="n">n</span> <span class="o">+</span> <span class="n">m</span><span class="p">,</span> <span class="mi">0</span><span class="p">])</span> <span class="k">for</span> <span class="n">r</span> <span class="ow">in</span> <span class="nb">range</span><span class="p">(</span><span class="n">dK</span><span class="p">)]</span>
+                    <span class="n">sm</span> <span class="o">=</span> <span class="p">[</span><span class="n">S</span><span class="p">[</span><span class="n">r</span><span class="p">][</span><span class="n">m</span><span class="p">]</span> <span class="k">for</span> <span class="n">r</span> <span class="ow">in</span> <span class="nb">range</span><span class="p">(</span><span class="n">dK</span><span class="p">)]</span>
+                    <span class="k">if</span> <span class="n">dK</span> <span class="o">==</span> <span class="mi">1</span><span class="p">:</span>
+                        <span class="n">tot</span><span class="p">[</span><span class="mi">0</span><span class="p">]</span> <span class="o">+=</span> <span class="n">xm</span><span class="p">[</span><span class="mi">0</span><span class="p">]</span> <span class="o">*</span> <span class="n">sm</span><span class="p">[</span><span class="mi">0</span><span class="p">]</span>
+                    <span class="k">else</span><span class="p">:</span>
+                        <span class="n">w</span> <span class="o">=</span> <span class="n">xm</span><span class="p">[</span><span class="mi">1</span><span class="p">]</span> <span class="o">*</span> <span class="n">sm</span><span class="p">[</span><span class="mi">1</span><span class="p">]</span>
+                        <span class="n">tot</span><span class="p">[</span><span class="mi">0</span><span class="p">]</span> <span class="o">+=</span> <span class="n">xm</span><span class="p">[</span><span class="mi">0</span><span class="p">]</span> <span class="o">*</span> <span class="n">sm</span><span class="p">[</span><span class="mi">0</span><span class="p">]</span> <span class="o">+</span> <span class="n">t0</span> <span class="o">*</span> <span class="n">w</span>
+                        <span class="n">tot</span><span class="p">[</span><span class="mi">1</span><span class="p">]</span> <span class="o">+=</span> <span class="n">xm</span><span class="p">[</span><span class="mi">0</span><span class="p">]</span> <span class="o">*</span> <span class="n">sm</span><span class="p">[</span><span class="mi">1</span><span class="p">]</span> <span class="o">+</span> <span class="n">xm</span><span class="p">[</span><span class="mi">1</span><span class="p">]</span> <span class="o">*</span> <span class="n">sm</span><span class="p">[</span><span class="mi">0</span><span class="p">]</span> <span class="o">+</span> <span class="n">t1</span> <span class="o">*</span> <span class="n">w</span>
+            <span class="n">logJ</span> <span class="o">=</span> <span class="n">O</span><span class="o">.</span><span class="n">element</span><span class="p">([</span><span class="n">o</span> <span class="o">%</span> <span class="n">N</span> <span class="k">for</span> <span class="n">o</span> <span class="ow">in</span> <span class="n">tot</span><span class="p">],</span> <span class="n">n</span><span class="p">)</span> <span class="o">/</span> <span class="n">p</span><span class="o">**</span><span class="n">c</span>
+            <span class="n">ans</span><span class="o">.</span><span class="n">append</span><span class="p">(</span><span class="n">logJ</span><span class="o">.</span><span class="n">exp</span><span class="p">())</span>
+        <span class="k">return</span> <span class="nb">tuple</span><span class="p">(</span><span class="n">ans</span><span class="p">)</span>
+
 <div class="viewcode-block" id="OverconvergentDVCocycle.evaluate_at_cycle">
 <a class="viewcode-back" href="../../highlevel.html#darmonpoints.darmonvonk.OverconvergentDVCocycle.evaluate_at_cycle">[docs]</a>
     <span class="k">def</span><span class="w"> </span><span class="nf">evaluate_at_cycle</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">theta</span><span class="p">,</span> <span class="n">parity</span><span class="p">):</span>
@@ -676,6 +786,16 @@
 
 
     <span class="k">def</span><span class="w"> </span><span class="nf">_evaluate_at_cycle</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">theta</span><span class="p">):</span>
+        <span class="k">try</span><span class="p">:</span>
+            <span class="k">return</span> <span class="bp">self</span><span class="o">.</span><span class="n">_evaluate_at_cycle_log</span><span class="p">(</span><span class="n">theta</span><span class="p">)</span>
+        <span class="k">except</span> <span class="p">(</span>
+            <span class="ne">AttributeError</span><span class="p">,</span>
+            <span class="ne">ValueError</span><span class="p">,</span>
+            <span class="ne">TypeError</span><span class="p">,</span>
+            <span class="ne">ZeroDivisionError</span><span class="p">,</span>
+            <span class="ne">NotImplementedError</span><span class="p">,</span>
+        <span class="p">)</span> <span class="k">as</span> <span class="n">e</span><span class="p">:</span>
+            <span class="n">verbose</span><span class="p">(</span><span class="s2">"Not using logarithms to evaluate at the cycle (</span><span class="si">%s</span><span class="s2">)"</span> <span class="o">%</span> <span class="n">e</span><span class="p">)</span>
         <span class="n">p</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">G</span><span class="o">.</span><span class="n">prime</span><span class="p">()</span>
         <span class="n">ans_odd</span> <span class="o">=</span> <span class="mi">1</span>
         <span class="n">ans_even</span> <span class="o">=</span> <span class="mi">1</span>
