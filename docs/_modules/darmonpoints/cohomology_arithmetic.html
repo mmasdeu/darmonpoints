@@ -1224,6 +1224,38 @@
 <span class="c1">##=================================================================================</span>
 
 
+<span class="k">def</span><span class="w"> </span><span class="nf">_accumulate_products</span><span class="p">(</span><span class="n">U</span><span class="p">,</span> <span class="n">products</span><span class="p">,</span> <span class="n">p</span><span class="p">,</span> <span class="n">n</span><span class="p">,</span> <span class="n">depth</span><span class="p">,</span> <span class="n">scaled</span><span class="p">,</span> <span class="n">progress_bar</span><span class="o">=</span><span class="kc">False</span><span class="p">):</span>
+<span class="w">    </span><span class="sa">r</span><span class="sd">"""</span>
+<span class="sd">    Add to ``U`` the (scaled, if ``scaled``) moment matrices of the products</span>
+<span class="sd">    ``(a, b, c, d, targets)``, each one to the blocks ``(r0, c0)`` of its</span>
+<span class="sd">    ``targets`` ``(r0, c0, coeff)``, multiplied by ``coeff``.</span>
+
+<span class="sd">    The scaled matrices are computed in parallel (see</span>
+<span class="sd">    :func:`darmonpoints.moments.moebius_moment_accumulate_scaled_many`), in</span>
+<span class="sd">    chunks to show the progress.</span>
+<span class="sd">    """</span>
+    <span class="kn">from</span><span class="w"> </span><span class="nn">.moments</span><span class="w"> </span><span class="kn">import</span> <span class="p">(</span>
+        <span class="n">get_num_threads</span><span class="p">,</span>
+        <span class="n">moebius_moment_accumulate</span><span class="p">,</span>
+        <span class="n">moebius_moment_accumulate_scaled_many</span><span class="p">,</span>
+    <span class="p">)</span>
+
+    <span class="n">bar</span> <span class="o">=</span> <span class="n">_ProgressBar</span><span class="p">(</span><span class="nb">len</span><span class="p">(</span><span class="n">products</span><span class="p">),</span> <span class="s2">"Building Up matrix"</span><span class="p">,</span> <span class="n">progress_bar</span><span class="p">)</span>
+    <span class="k">if</span> <span class="n">scaled</span><span class="p">:</span>
+        <span class="n">chunk</span> <span class="o">=</span> <span class="nb">max</span><span class="p">(</span><span class="mi">16</span> <span class="o">*</span> <span class="n">get_num_threads</span><span class="p">(),</span> <span class="nb">len</span><span class="p">(</span><span class="n">products</span><span class="p">)</span> <span class="o">//</span> <span class="mi">50</span><span class="p">,</span> <span class="mi">1</span><span class="p">)</span>
+        <span class="k">for</span> <span class="n">i</span> <span class="ow">in</span> <span class="nb">range</span><span class="p">(</span><span class="mi">0</span><span class="p">,</span> <span class="nb">len</span><span class="p">(</span><span class="n">products</span><span class="p">),</span> <span class="n">chunk</span><span class="p">):</span>
+            <span class="n">bar</span><span class="o">.</span><span class="n">step</span><span class="p">(</span><span class="nb">len</span><span class="p">(</span><span class="n">products</span><span class="p">[</span><span class="n">i</span> <span class="p">:</span> <span class="n">i</span> <span class="o">+</span> <span class="n">chunk</span><span class="p">]))</span>
+            <span class="n">moebius_moment_accumulate_scaled_many</span><span class="p">(</span>
+                <span class="n">U</span><span class="p">,</span> <span class="n">products</span><span class="p">[</span><span class="n">i</span> <span class="p">:</span> <span class="n">i</span> <span class="o">+</span> <span class="n">chunk</span><span class="p">],</span> <span class="n">p</span><span class="p">,</span> <span class="n">n</span><span class="p">,</span> <span class="n">depth</span>
+            <span class="p">)</span>
+    <span class="k">else</span><span class="p">:</span>
+        <span class="k">for</span> <span class="n">a</span><span class="p">,</span> <span class="n">b</span><span class="p">,</span> <span class="n">c</span><span class="p">,</span> <span class="n">d</span><span class="p">,</span> <span class="n">targets</span> <span class="ow">in</span> <span class="n">products</span><span class="p">:</span>
+            <span class="n">bar</span><span class="o">.</span><span class="n">step</span><span class="p">()</span>
+            <span class="k">for</span> <span class="n">r0</span><span class="p">,</span> <span class="n">c0</span><span class="p">,</span> <span class="n">coeff</span> <span class="ow">in</span> <span class="n">targets</span><span class="p">:</span>
+                <span class="n">moebius_moment_accumulate</span><span class="p">(</span><span class="n">U</span><span class="p">,</span> <span class="n">r0</span><span class="p">,</span> <span class="n">c0</span><span class="p">,</span> <span class="n">coeff</span><span class="p">,</span> <span class="n">a</span><span class="p">,</span> <span class="n">b</span><span class="p">,</span> <span class="n">c</span><span class="p">,</span> <span class="n">d</span><span class="p">,</span> <span class="n">p</span><span class="p">,</span> <span class="n">n</span><span class="p">,</span> <span class="n">depth</span><span class="p">)</span>
+    <span class="n">bar</span><span class="o">.</span><span class="n">done</span><span class="p">()</span>
+
+
 <div class="viewcode-block" id="ArithCohOverconvergent">
 <a class="viewcode-back" href="../../cohomology.html#darmonpoints.cohomology_arithmetic.ArithCohOverconvergent">[docs]</a>
 <span class="k">class</span><span class="w"> </span><span class="nc">ArithCohOverconvergent</span><span class="p">(</span><span class="n">ArithCoh</span><span class="p">):</span>
@@ -1416,16 +1448,7 @@
 <span class="sd">        `m + m' \geq N`. This has about a sixth of the digits of `U`. It is</span>
 <span class="sd">        applied with :func:`darmonpoints.moments.scaled_matvec`.</span>
 <span class="sd">        """</span>
-        <span class="kn">from</span><span class="w"> </span><span class="nn">.moments</span><span class="w"> </span><span class="kn">import</span> <span class="p">(</span>
-            <span class="n">add_block_scaled</span><span class="p">,</span>
-            <span class="n">moebius_moment_accumulate</span><span class="p">,</span>
-            <span class="n">moebius_moment_accumulate_scaled</span><span class="p">,</span>
-            <span class="n">reduce_scaled_matrix</span><span class="p">,</span>
-        <span class="p">)</span>
-
-        <span class="n">accumulate</span> <span class="o">=</span> <span class="p">(</span>
-            <span class="n">moebius_moment_accumulate_scaled</span> <span class="k">if</span> <span class="n">scaled</span> <span class="k">else</span> <span class="n">moebius_moment_accumulate</span>
-        <span class="p">)</span>
+        <span class="kn">from</span><span class="w"> </span><span class="nn">.moments</span><span class="w"> </span><span class="kn">import</span> <span class="n">reduce_scaled_matrix</span>
 
         <span class="n">V</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">coefficient_module</span><span class="p">()</span>
         <span class="n">G</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">group</span><span class="p">()</span>
@@ -1453,22 +1476,15 @@
                     <span class="k">for</span> <span class="n">h</span><span class="p">,</span> <span class="n">coeff</span> <span class="ow">in</span> <span class="n">A</span><span class="o">.</span><span class="n">monomial_coefficients</span><span class="p">(</span><span class="n">copy</span><span class="o">=</span><span class="kc">False</span><span class="p">)</span><span class="o">.</span><span class="n">items</span><span class="p">():</span>
                         <span class="n">targets</span> <span class="o">=</span> <span class="n">contributions</span><span class="o">.</span><span class="n">setdefault</span><span class="p">((</span><span class="n">k</span><span class="p">,</span> <span class="n">h</span><span class="p">),</span> <span class="p">{})</span>
                         <span class="n">targets</span><span class="p">[</span><span class="n">j</span><span class="p">,</span> <span class="n">i</span><span class="p">]</span> <span class="o">=</span> <span class="n">targets</span><span class="o">.</span><span class="n">get</span><span class="p">((</span><span class="n">j</span><span class="p">,</span> <span class="n">i</span><span class="p">),</span> <span class="mi">0</span><span class="p">)</span> <span class="o">+</span> <span class="n">coeff</span>
-        <span class="n">bar</span> <span class="o">=</span> <span class="n">_ProgressBar</span><span class="p">(</span><span class="nb">len</span><span class="p">(</span><span class="n">contributions</span><span class="p">),</span> <span class="s2">"Building Up matrix"</span><span class="p">,</span> <span class="n">progress_bar</span><span class="p">)</span>
+        <span class="n">products</span> <span class="o">=</span> <span class="p">[]</span>
         <span class="k">for</span> <span class="p">(</span><span class="n">k</span><span class="p">,</span> <span class="n">h</span><span class="p">),</span> <span class="n">targets</span> <span class="ow">in</span> <span class="n">contributions</span><span class="o">.</span><span class="n">items</span><span class="p">():</span>
-            <span class="n">bar</span><span class="o">.</span><span class="n">step</span><span class="p">()</span>
-            <span class="n">targets</span> <span class="o">=</span> <span class="p">[(</span><span class="n">ji</span><span class="p">,</span> <span class="n">c</span><span class="p">)</span> <span class="k">for</span> <span class="n">ji</span><span class="p">,</span> <span class="n">c</span> <span class="ow">in</span> <span class="n">targets</span><span class="o">.</span><span class="n">items</span><span class="p">()</span> <span class="k">if</span> <span class="n">c</span> <span class="o">!=</span> <span class="mi">0</span><span class="p">]</span>
-            <span class="k">if</span> <span class="ow">not</span> <span class="n">targets</span><span class="p">:</span>
-                <span class="k">continue</span>
-            <span class="n">a</span><span class="p">,</span> <span class="n">b</span><span class="p">,</span> <span class="n">c</span><span class="p">,</span> <span class="n">d</span> <span class="o">=</span> <span class="p">(</span><span class="n">ZZ</span><span class="p">(</span><span class="n">o</span><span class="p">)</span> <span class="o">%</span> <span class="n">N</span> <span class="k">for</span> <span class="n">o</span> <span class="ow">in</span> <span class="p">(</span><span class="n">local_s</span><span class="p">[</span><span class="n">k</span><span class="p">]</span> <span class="o">*</span> <span class="n">h</span><span class="o">.</span><span class="n">matrix</span><span class="p">())</span><span class="o">.</span><span class="n">list</span><span class="p">())</span>
-            <span class="k">if</span> <span class="nb">len</span><span class="p">(</span><span class="n">targets</span><span class="p">)</span> <span class="o">==</span> <span class="mi">1</span> <span class="ow">or</span> <span class="ow">not</span> <span class="n">scaled</span><span class="p">:</span>
-                <span class="k">for</span> <span class="p">(</span><span class="n">j</span><span class="p">,</span> <span class="n">i</span><span class="p">),</span> <span class="n">coeff</span> <span class="ow">in</span> <span class="n">targets</span><span class="p">:</span>
-                    <span class="n">accumulate</span><span class="p">(</span><span class="n">U</span><span class="p">,</span> <span class="n">j</span> <span class="o">*</span> <span class="n">depth</span><span class="p">,</span> <span class="n">i</span> <span class="o">*</span> <span class="n">depth</span><span class="p">,</span> <span class="n">coeff</span><span class="p">,</span> <span class="n">a</span><span class="p">,</span> <span class="n">b</span><span class="p">,</span> <span class="n">c</span><span class="p">,</span> <span class="n">d</span><span class="p">,</span> <span class="n">p</span><span class="p">,</span> <span class="n">n</span><span class="p">,</span> <span class="n">depth</span><span class="p">)</span>
-            <span class="k">else</span><span class="p">:</span>
-                <span class="n">S</span> <span class="o">=</span> <span class="n">matrix</span><span class="p">(</span><span class="n">ZZ</span><span class="p">,</span> <span class="n">depth</span><span class="p">,</span> <span class="n">depth</span><span class="p">)</span>
-                <span class="n">accumulate</span><span class="p">(</span><span class="n">S</span><span class="p">,</span> <span class="mi">0</span><span class="p">,</span> <span class="mi">0</span><span class="p">,</span> <span class="mi">1</span><span class="p">,</span> <span class="n">a</span><span class="p">,</span> <span class="n">b</span><span class="p">,</span> <span class="n">c</span><span class="p">,</span> <span class="n">d</span><span class="p">,</span> <span class="n">p</span><span class="p">,</span> <span class="n">n</span><span class="p">,</span> <span class="n">depth</span><span class="p">)</span>
-                <span class="k">for</span> <span class="p">(</span><span class="n">j</span><span class="p">,</span> <span class="n">i</span><span class="p">),</span> <span class="n">coeff</span> <span class="ow">in</span> <span class="n">targets</span><span class="p">:</span>
-                    <span class="n">add_block_scaled</span><span class="p">(</span><span class="n">U</span><span class="p">,</span> <span class="n">j</span> <span class="o">*</span> <span class="n">depth</span><span class="p">,</span> <span class="n">i</span> <span class="o">*</span> <span class="n">depth</span><span class="p">,</span> <span class="n">coeff</span><span class="p">,</span> <span class="n">S</span><span class="p">,</span> <span class="n">n</span><span class="p">,</span> <span class="n">depth</span><span class="p">)</span>
-        <span class="n">bar</span><span class="o">.</span><span class="n">done</span><span class="p">()</span>
+            <span class="n">targets</span> <span class="o">=</span> <span class="p">[</span>
+                <span class="p">(</span><span class="n">j</span> <span class="o">*</span> <span class="n">depth</span><span class="p">,</span> <span class="n">i</span> <span class="o">*</span> <span class="n">depth</span><span class="p">,</span> <span class="n">c</span><span class="p">)</span> <span class="k">for</span> <span class="p">(</span><span class="n">j</span><span class="p">,</span> <span class="n">i</span><span class="p">),</span> <span class="n">c</span> <span class="ow">in</span> <span class="n">targets</span><span class="o">.</span><span class="n">items</span><span class="p">()</span> <span class="k">if</span> <span class="n">c</span> <span class="o">!=</span> <span class="mi">0</span>
+            <span class="p">]</span>
+            <span class="k">if</span> <span class="n">targets</span><span class="p">:</span>
+                <span class="n">abcd</span> <span class="o">=</span> <span class="nb">tuple</span><span class="p">(</span><span class="n">ZZ</span><span class="p">(</span><span class="n">o</span><span class="p">)</span> <span class="o">%</span> <span class="n">N</span> <span class="k">for</span> <span class="n">o</span> <span class="ow">in</span> <span class="p">(</span><span class="n">local_s</span><span class="p">[</span><span class="n">k</span><span class="p">]</span> <span class="o">*</span> <span class="n">h</span><span class="o">.</span><span class="n">matrix</span><span class="p">())</span><span class="o">.</span><span class="n">list</span><span class="p">())</span>
+                <span class="n">products</span><span class="o">.</span><span class="n">append</span><span class="p">(</span><span class="n">abcd</span> <span class="o">+</span> <span class="p">(</span><span class="n">targets</span><span class="p">,))</span>
+        <span class="n">_accumulate_products</span><span class="p">(</span><span class="n">U</span><span class="p">,</span> <span class="n">products</span><span class="p">,</span> <span class="n">p</span><span class="p">,</span> <span class="n">n</span><span class="p">,</span> <span class="n">depth</span><span class="p">,</span> <span class="n">scaled</span><span class="p">,</span> <span class="n">progress_bar</span><span class="p">)</span>
         <span class="k">if</span> <span class="n">scaled</span><span class="p">:</span>
             <span class="n">reduce_scaled_matrix</span><span class="p">(</span><span class="n">U</span><span class="p">,</span> <span class="n">p</span><span class="p">,</span> <span class="n">n</span><span class="p">,</span> <span class="n">depth</span><span class="p">)</span>
             <span class="k">return</span> <span class="n">U</span>
