@@ -185,6 +185,39 @@ cdef class KronHorner:
                 self._load(&self.vals[j * self.ncomp + k], values[j][k])
         self.have_vals = True
 
+    def set_values_array(self, arr):
+        r"""
+        Store the values of the cocycle from an array of 64-bit integers of
+        shape ``(ngens, ncomp, D, D)`` with ``D >= K`` (non-negative entries;
+        the K x K blocks are taken and reduced modulo the modulus). This is
+        the fast version of :meth:`set_values`.
+
+        EXAMPLES::
+
+            sage: import numpy as np
+            sage: from darmonpoints.kronhorner import KronHorner
+            sage: H = KronHorner(3^4, 2, 1, False)
+            sage: H.set_letter(1, [identity_matrix(ZZ, 2), identity_matrix(ZZ, 2)])
+            sage: H.set_values_array(np.array([[[[1, 2, 7], [3, 4, 7], [7, 7, 7]]]], dtype=np.int64))
+            sage: H.weight_two((1,))
+            [1 2]
+            [3 4]
+        """
+        cdef const long long[:, :, :, ::1] a = arr
+        cdef slong j, k, r, c
+        cdef long long n = <long long> self.n
+        if a.shape[0] != self.ngens or a.shape[1] != self.ncomp:
+            raise ValueError("the array must have shape (%s, %s, D, D)" % (self.ngens, self.ncomp))
+        if a.shape[2] < self.K or a.shape[3] < self.K:
+            raise ValueError("the blocks must be at least %s x %s" % (self.K, self.K))
+        for j in range(self.ngens):
+            for k in range(self.ncomp):
+                for r in range(self.K):
+                    for c in range(self.K):
+                        nmod_mat_set_entry(&self.vals[j * self.ncomp + k], r, c,
+                                           <ulong> (a[j, k, r, c] % n))
+        self.have_vals = True
+
     cdef object _to_sage(self, nmod_mat_struct * M):
         cdef slong i, j
         return Matrix(ZZ, self.K, self.K,
