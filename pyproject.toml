@@ -1,6 +1,9 @@
 [build-system]
-requires = ["setuptools","Cython", "wheel"]
-build-backend = "setuptools.build_meta"
+# Cython is also required, with the version used to build SageMath: see
+# _build/darmonpoints_backend.py
+requires = ["setuptools", "wheel"]
+build-backend = "darmonpoints_backend"
+backend-path = ["_build"]
 
 [project]
 name = "darmonpoints"

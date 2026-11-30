@@ -1,3 +1,4 @@
 include darmonpoints/*.pyx
 recursive-include darmonpoints/fdom *
 recursive-include darmonpoints/KleinianGroups-1.0 *
+include _build/darmonpoints_backend.py
