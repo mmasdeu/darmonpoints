@@ -61,6 +61,7 @@ from sage.modules.free_module_element import free_module_element as vector
 from sage.rings.complex_mpfr import ComplexField
 from sage.rings.integer_ring import ZZ
 from sage.rings.padics.factory import Qp
+from sage.rings.polynomial.polynomial_ring_constructor import PolynomialRing
 from sage.rings.rational_field import QQ
 from sage.rings.real_mpfr import RealField
 from sage.structure.sage_object import SageObject
@@ -752,7 +753,11 @@ class QuaternionAlgebraPari(SageObject):
         An element `x` of the order with matrix ``M`` with reduced trace ``t``
         and reduced norm ``n``.
 
-        The search runs over the affine lattice of elements of trace ``t``
+        It is found with PARI by embedding the quadratic field over `F` and
+        conjugating it into the order (see
+        :meth:`_element_with_minpoly_by_principalization`, which raises
+        ``ValueError`` if the field does not embed in `B`). Only if that fails,
+        the search below is done, over the affine lattice of elements of trace ``t``
         (enumerating the lattice spanned by the trace-zero elements and one
         element of trace ``t``, and keeping the vectors whose last coordinate
         is `\pm 1`), after translating by an element of `O_F` so that the
@@ -846,13 +851,75 @@ class QuaternionAlgebraPari(SageObject):
             return None
         return X, Y
 
-    def _element_with_minpoly_by_principalization(self, M, t, n, prec=200, max_z=50):
+    def embeds_quadratic_field(self, d):
+        r"""
+        Whether the quadratic algebra `F(\sqrt{d})` embeds in `B` as an
+        `F`-algebra: it must be a field which is not split at any place where
+        `B` ramifies (so `d < 0` at the ramified real places, and the
+        ramified primes do not split in it).
+
+        EXAMPLES::
+
+            sage: from darmonpoints.quatorder import QuaternionAlgebraPari
+            sage: QA = QuaternionAlgebraPari(QQ, -1, 3)  # ramified at 2 and 3
+            sage: [QA.embeds_quadratic_field(d) for d in (-1, -3, -2, 5, 2, 4)]  # 3 splits in Q(sqrt(-2))
+            [True, True, False, True, True, False]
+            sage: QA = QuaternionAlgebraPari(QQ, -1, -1)  # ramified at 2 and infinity
+            sage: [QA.embeds_quadratic_field(d) for d in (-1, -3, -7, 5)]  # 2 splits in Q(sqrt(-7))
+            [True, True, False, False]
+        """
+        F = self.F
+        d = F(d)
+        a, b = self.B.invariants()
+        if d.is_square():
+            # F x F embeds only in the split algebra
+            return not self.B.ramified_primes() and not any(
+                s(a) < 0 and s(b) < 0 for s in self.real_places(53)
+            )
+        if any(s(a) < 0 and s(b) < 0 and s(d) > 0 for s in self.real_places(53)):
+            return False
+        if F is QQ:
+            from sage.rings.number_field.number_field import QuadraticField
+
+            K = QuadraticField(d, "c")
+        else:
+            K = F.extension(PolynomialRing(F, "x")([-d, 0, 1]), "c")
+        return all(len(K.primes_above(P)) == 1 for P in self.B.ramified_primes())
+
+    def _element_with_minpoly_by_principalization(self, M, t, n, prec=200, max_z=50, max_bound=12):
         r"""
         An element of the order with matrix ``M`` with reduced trace ``t`` and
         reduced norm ``n``, found as follows: an element ``z`` of `B` with
         `z^2 = t^2 - 4n` gives ``x1 = (t + z)/2`` with the right minimal
         polynomial; ``I = O + O x1`` is a left `O`-ideal whose right order
         contains ``x1``; if ``I = O alpha`` then ``alpha x1 alpha^-1`` is in `O`.
+
+        To find ``z``, one coordinate is fixed to a small value ``s0`` (up to
+        ``max_z`` over `\QQ`, and with coordinates up to ``max_bound`` in the
+        basis of `O_F` otherwise) and the rest is a norm equation, solved by
+        PARI's ``rnfisnorm`` once it is known to be locally solvable (Hilbert
+        symbols). The value ``s0`` must satisfy local conditions at the real
+        places and at the primes dividing the norm, so a few values are
+        tried, but each try is cheap. Raises ``ValueError`` if `F(\sqrt{d})`
+        does not embed in `B` at all (see :meth:`embeds_quadratic_field`).
+
+        EXAMPLES::
+
+            sage: from darmonpoints.quatorder import QuaternionAlgebraPari
+            sage: F.<w> = NumberField(x^2 - x - 9)
+            sage: QA = QuaternionAlgebraPari(F, -1, -4*w + 9)  # ramified at (w - 5)
+            sage: M = QA.maximal_order_matrix()
+            sage: x = QA._element_with_minpoly_by_principalization(M, 0, 20*w - 29)  # sqrt(-20w + 29)
+            sage: QA.is_in_order(M, x), x.reduced_trace(), x.reduced_norm()
+            (True, 0, 20*w - 29)
+
+        If the field does not embed (here (-w + 2) splits in `F(\sqrt{3w + 5})`)::
+
+            sage: QA = QuaternionAlgebraPari(F, -1, -8*w + 9)  # ramified at (-w + 2)
+            sage: QA._element_with_minpoly_by_principalization(M, 0, -3*w - 5)
+            Traceback (most recent call last):
+            ...
+            ValueError: F(sqrt(12*w + 20)) does not embed in the quaternion algebra
         """
         from sage.schemes.plane_conics.constructor import Conic
 
@@ -860,21 +927,31 @@ class QuaternionAlgebraPari(SageObject):
         a, b = self.B.invariants()
         i, j, k = self.B.gens()
         d = F(t) ** 2 - 4 * F(n)
+        if not self.embeds_quadratic_field(d):
+            raise ValueError(
+                "F(sqrt(%s)) does not embed in the quaternion algebra" % d
+            )
         z = None
+
         # A pure quaternion z = X i + Y j + Z k with z^2 = a X^2 + b Y^2 - ab Z^2
         # = d: fix one coordinate to a small value and solve the resulting
         # norm equation (each choice gives different local conditions).
-        if F is QQ:
-            small = [QQ(c) / den for den in [1, 2] for c in range(-max_z, max_z + 1)]
-        else:
+        def small_values():
+            if F is QQ:
+                for den in [1, 2]:
+                    for c in range(-max_z, max_z + 1):
+                        yield QQ(c) / den
+                return
             OFb = F.maximal_order().basis()
-            small = []
-            for bound in [0, 1, 2]:
+            for bound in range(max_bound + 1):
                 for cs in product(range(-bound, bound + 1), repeat=len(OFb)):
                     if max([abs(c) for c in cs] + [0]) != bound:
                         continue
                     z0 = sum((c * o for c, o in zip(cs, OFb)), F(0))
-                    small += [z0, z0 / 2]
+                    yield z0
+                    yield z0 / 2
+
+        small = small_values()
         real_places = F.real_embeddings() if F is not QQ else [QQ.hom(RealField(53))]
 
         def locally_solvable(e, c):
