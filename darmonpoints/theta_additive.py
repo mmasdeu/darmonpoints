@@ -397,44 +397,29 @@ class _PrecisionTracker(SageObject):
         self.min_input_prec = int(min(min_input_prec, N))
 
     @lazy_attribute
-    def arrays(self):
-        import numpy as np
-
+    def entries(self):
+        r"""
+        The nonzero entries of the action matrices, as a list of tuples
+        ``(target, source, valuation, precision)`` of Python integers.
+        """
         O, N = self._O, self._N
         p, e = O.p, int(O.e)
-        src, dst, vals, precs = [], [], [], []
+        ans = []
         for r0, c0, entries, prec in self._blocks:
             if not entries:
                 continue
-            positions = np.array(list(entries.keys()), dtype=np.int64)
-            src.append(positions[:, 0] + r0)
-            dst.append(positions[:, 1] + c0)
             if O.d == 1:
-                vals.append(
-                    np.array(
-                        [e * int(ZZ(x).valuation(p)) for x in entries.values()],
-                        dtype=np.int64,
-                    )
-                )
+                vals = [e * int(ZZ(x).valuation(p)) for x in entries.values()]
             else:
-                vals.append(
-                    np.array(
-                        O.element_valuations(
-                            [c for u in entries.values() for c in u], N
-                        ),
-                        dtype=np.int64,
-                    )
+                vals = O.element_valuations(
+                    [c for u in entries.values() for c in u], N
                 )
-            precs.append(np.full(len(entries), int(prec), dtype=np.int64))
-        if not src:
-            empty = np.zeros(0, dtype=np.int64)
-            return empty, empty, empty, empty, empty, empty
-        src, dst, vals, precs = [np.concatenate(o) for o in (src, dst, vals, precs)]
-        # Sort by target, for np.minimum.reduceat
-        order = np.argsort(dst, kind="stable")
-        src, dst, vals, precs = src[order], dst[order], vals[order], precs[order]
-        targets, starts = np.unique(dst, return_index=True)
-        return src, dst, vals, precs, targets, starts
+            prec = int(prec)
+            ans.extend(
+                (int(c) + c0, int(r) + r0, int(v), prec)
+                for (r, c), v in zip(entries.keys(), vals)
+            )
+        return ans
 
 
 class _OKCoordinates(SageObject):
@@ -994,18 +979,13 @@ class ThetaOCAdditive(SageObject):
             ],
         )
         exps = [ZZ(md).valuation(O.p) if md > 1 else 0 for md in mods] * (n * P)
-        import numpy as np
-
-        L2prec = np.array(
-            [
-                int(min(o.precision_absolute(), P))
-                for i in keys
-                for o in self.F2[i]._value
-            ],
-            dtype=np.int64,
-        )
+        L2prec = [
+            int(min(o.precision_absolute(), P))
+            for i in keys
+            for o in self.F2[i]._value
+        ]
         tracker = _PrecisionTracker(
-            track, O, P, min(list(moebius_prec.values()) + [int(L2prec.min())])
+            track, O, P, min(list(moebius_prec.values()) + L2prec)
         )
         return (
             keys,
@@ -1023,8 +1003,6 @@ class ThetaOCAdditive(SageObject):
         Same as improve, using integer matrices (see _integral_data). Return
         False if it cannot be used for the current approximation.
         """
-        import numpy as np
-
         keys, P, A, L2, O, (tracker, L2prec) = data
         K = self.K
         d = O.d
@@ -1044,27 +1022,27 @@ class ThetaOCAdditive(SageObject):
         # precision of each coefficient as the p-adic elements would: the
         # error of a sum of products F_j[r] * M[r, c] has valuation at least
         # min(prec(F_j[r]) + val(M[r, c]), prec(M[r, c]) + val(F_j[r])).
-        initial_prec = lambda elts: np.array(
-            [int(min(o.precision_absolute(), N)) for o in elts], dtype=np.int64
-        )
+        # Precisions are lists of Python integers, one for each coefficient
+        initial_prec = lambda elts: [int(min(o.precision_absolute(), N)) for o in elts]
+        elementwise_min = lambda a, b: [min(x, y) for x, y in zip(a, b)]
         prec_v = initial_prec(current)
         prec_total = initial_prec(summed)
         # If all the inputs are known modulo pi^N, so are all the results
         tracking = (
-            min(int(prec_v.min()), int(prec_total.min()), tracker.min_input_prec) < N
+            min(prec_v + prec_total + [tracker.min_input_prec]) < N
         )
         if tracking:
-            src, dst, Mval, Mprec, targets, starts = tracker.arrays
+            entries = tracker.entries
 
         def propagate(precs, w):
             if not tracking:
                 return precs
-            vals = np.array(O.element_valuations(w, N), dtype=np.int64)
-            ans = np.full(len(precs), int(N), dtype=np.int64)
-            if len(src):
-                # The entries are sorted by target
-                q = np.minimum(precs[src] + Mval, Mprec + vals[src])
-                ans[targets] = np.minimum(ans[targets], np.minimum.reduceat(q, starts))
+            vals = [int(o) for o in O.element_valuations(w, N)]
+            ans = [int(N)] * len(precs)
+            for t, s, mval, mprec in entries:
+                q = min(precs[s] + mval, mprec + vals[s])
+                if q < ans[t]:
+                    ans[t] = q
             return ans
 
         size = lambda w: O.valuation(w, N)
@@ -1111,13 +1089,13 @@ class ThetaOCAdditive(SageObject):
         for _ in range(m):
             if implementation == "list":
                 prec_v = propagate(prec_v, v)
-                prec_total = np.minimum(prec_total, prec_v)
+                prec_total = elementwise_min(prec_total, prec_v)
                 v = reduce(apply(v))
                 total = add(total, v)
                 change = size(v)
                 done = not any(v)  # All the remaining terms vanish too
             else:
-                prec_v = np.minimum(propagate(prec_v, v), L2prec)
+                prec_v = elementwise_min(propagate(prec_v, v), L2prec)
                 w = reduce(add(L2, apply(v)))
                 change = size(sub(w, v))
                 done = w == v  # Fixed point reached

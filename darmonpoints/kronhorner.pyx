@@ -39,10 +39,17 @@ EXAMPLES::
     True
     sage: H.weight_two((1, -1)).is_zero()  # c(g g^-1) = 0
     True
+
+Many values (all the values of a cocycle at the generators, the results of
+:meth:`KronHorner.trie_apply`) are passed as an :class:`NmodVec`: a flat
+vector of residues modulo a word-size modulus, stored with FLINT, whose
+entries are read as consecutive row-major blocks of moments.
 """
 
+from cpython.bytes cimport PyBytes_AS_STRING, PyBytes_FromStringAndSize
 from libc.stdlib cimport free, malloc
-from sage.libs.flint.types cimport slong, ulong
+from libc.string cimport memcpy
+from sage.libs.flint.types cimport nmod_t, slong, ulong
 
 from sage.matrix.constructor import Matrix
 from sage.rings.integer_ring import ZZ
@@ -51,6 +58,366 @@ from sage.rings.integer_ring import ZZ
 cdef extern from "flint/nmod_types.h":
     ctypedef struct nmod_mat_struct:
         pass
+
+
+cdef extern from "flint/nmod_vec.h":
+    void nmod_init(nmod_t * mod, ulong n)
+    ulong * _nmod_vec_init(slong len)
+    void _nmod_vec_clear(ulong * vec)
+    void _nmod_vec_zero(ulong * vec, slong len)
+    void _nmod_vec_set(ulong * res, const ulong * vec, slong len)
+    void _nmod_vec_add(ulong * res, const ulong * vec1, const ulong * vec2, slong len, nmod_t mod)
+    void _nmod_vec_sub(ulong * res, const ulong * vec1, const ulong * vec2, slong len, nmod_t mod)
+    void _nmod_vec_neg(ulong * res, const ulong * vec, slong len, nmod_t mod)
+    void _nmod_vec_scalar_mul_nmod(ulong * res, const ulong * vec, slong len, ulong c, nmod_t mod)
+    void _nmod_vec_scalar_addmul_nmod(ulong * res, const ulong * vec, slong len, ulong c, nmod_t mod)
+
+
+def _check_modulus(modulus):
+    m = int(modulus)
+    if m < 2 or m >= 2**63:
+        raise ValueError("the modulus must be between 2 and 2^63")
+    return m
+
+
+def _nmodvec_from_bytes(modulus, slong length, bytes data):
+    r"""
+    Unpickle an :class:`NmodVec` (see ``NmodVec.__reduce__``).
+    """
+    cdef NmodVec ans = NmodVec(modulus, length)
+    if len(data) != length * <slong> sizeof(ulong):
+        raise ValueError("wrong number of bytes")
+    memcpy(ans.v, PyBytes_AS_STRING(data), length * sizeof(ulong))
+    return ans
+
+
+cdef class NmodVec:
+    r"""
+    A vector of integers modulo ``modulus`` (between 2 and `2^{63}`), stored
+    with FLINT (``nmod_vec``). The entries are the residues in
+    ``[0, modulus)``, and are read and written as Python integers.
+
+    It holds cochains of moments: the values at the generators of Gamma_S, as
+    consecutive D x D blocks (row-major) of moments (one block per value in
+    weight two, four consecutive blocks, the components of `1, \epsilon_1,
+    \epsilon_2, \epsilon_1 \epsilon_2`, for `\Lambda`-valued cochains). The
+    methods that see this structure take the size of the blocks.
+
+    INPUT:
+
+    - ``modulus`` -- the modulus.
+    - ``length`` -- the length (the vector is zero), or
+    - ``entries`` -- the entries (integers, reduced modulo ``modulus``).
+
+    EXAMPLES::
+
+        sage: from darmonpoints.kronhorner import NmodVec
+        sage: v = NmodVec(3^5, entries=[1, -1, 3^5 + 2, 0])
+        sage: v
+        NmodVec modulo 243 of length 4: [1, 242, 2, 0]
+        sage: w = NmodVec(3^5, 4)
+        sage: w[3] = 9
+        sage: (v + w * 2).list(), (v - v).is_zero(), len(w)
+        ([1, 242, 2, 18], True, 4)
+        sage: v.change_modulus(9).list()
+        [1, 8, 2, 0]
+        sage: loads(dumps(v)).list() == v.list()
+        True
+    """
+
+    cdef ulong * v
+    cdef slong length
+    cdef nmod_t mod
+
+    def __cinit__(self, modulus, slong length=0, entries=None):
+        cdef slong i
+        self.v = NULL
+        m = _check_modulus(modulus)
+        nmod_init(&self.mod, <ulong> m)
+        if entries is not None:
+            entries = list(entries)
+            length = len(entries)
+        if length < 0:
+            raise ValueError("the length must be non-negative")
+        self.length = length
+        self.v = _nmod_vec_init(length + 1)
+        if self.v == NULL:
+            raise MemoryError
+        _nmod_vec_zero(self.v, length + 1)
+        if entries is not None:
+            for i in range(length):
+                self.v[i] = <ulong> (int(entries[i]) % m)
+
+    def __dealloc__(self):
+        if self.v != NULL:
+            _nmod_vec_clear(self.v)
+
+    def __reduce__(self):
+        return _nmodvec_from_bytes, (
+            int(self.mod.n),
+            self.length,
+            PyBytes_FromStringAndSize(<char *> self.v, self.length * sizeof(ulong)),
+        )
+
+    def __repr__(self):
+        entries = [str(x) for x in self.list(0, min(self.length, 20))]
+        if self.length > 20:
+            entries.append("...")
+        body = "[" + ", ".join(entries) + "]"
+        return "NmodVec modulo %s of length %s: %s" % (self.modulus(), self.length, body)
+
+    def modulus(self):
+        return int(self.mod.n)
+
+    def __len__(self):
+        return self.length
+
+    def __getitem__(self, slong i):
+        if i < 0 or i >= self.length:
+            raise IndexError("index out of range")
+        return int(self.v[i])
+
+    def __setitem__(self, slong i, x):
+        if i < 0 or i >= self.length:
+            raise IndexError("index out of range")
+        self.v[i] = <ulong> (int(x) % int(self.mod.n))
+
+    def list(self, slong start=0, stop=None):
+        r"""
+        The entries ``start, ..., stop - 1`` as a list of Python integers.
+        """
+        cdef slong i, end = self.length if stop is None else stop
+        if start < 0 or end > self.length or start > end:
+            raise IndexError("invalid range")
+        return [int(self.v[i]) for i in range(start, end)]
+
+    def copy(self):
+        cdef NmodVec ans = NmodVec(self.modulus(), self.length)
+        _nmod_vec_set(ans.v, self.v, self.length)
+        return ans
+
+    def is_zero(self):
+        cdef slong i
+        for i in range(self.length):
+            if self.v[i]:
+                return False
+        return True
+
+    cdef NmodVec _compatible(self, other):
+        if not isinstance(other, NmodVec):
+            raise TypeError("an NmodVec is needed")
+        cdef NmodVec o = <NmodVec> other
+        if o.mod.n != self.mod.n or o.length != self.length:
+            raise ValueError("the vectors must have the same modulus and length")
+        return o
+
+    def __add__(self, other):
+        cdef NmodVec o = self._compatible(other)
+        cdef NmodVec ans = NmodVec(self.modulus(), self.length)
+        _nmod_vec_add(ans.v, self.v, o.v, self.length, self.mod)
+        return ans
+
+    def __sub__(self, other):
+        cdef NmodVec o = self._compatible(other)
+        cdef NmodVec ans = NmodVec(self.modulus(), self.length)
+        _nmod_vec_sub(ans.v, self.v, o.v, self.length, self.mod)
+        return ans
+
+    def __neg__(self):
+        cdef NmodVec ans = NmodVec(self.modulus(), self.length)
+        _nmod_vec_neg(ans.v, self.v, self.length, self.mod)
+        return ans
+
+    def __mul__(self, c):
+        r"""
+        The product by the integer ``c``.
+        """
+        if isinstance(c, NmodVec):
+            return NotImplemented
+        cdef NmodVec ans = NmodVec(self.modulus(), self.length)
+        _nmod_vec_scalar_mul_nmod(ans.v, self.v, self.length,
+                                  <ulong> (int(c) % self.modulus()), self.mod)
+        return ans
+
+    def __rmul__(self, c):
+        return self * c
+
+    def change_modulus(self, modulus):
+        r"""
+        The vector of the residues modulo ``modulus`` of the entries (the
+        representatives in ``[0, self.modulus())``): the reduction if
+        ``modulus`` divides the modulus, and the lift of the representatives
+        if it is larger.
+        """
+        cdef NmodVec ans = NmodVec(modulus, self.length)
+        cdef ulong m = ans.mod.n
+        cdef slong i
+        for i in range(self.length):
+            ans.v[i] = self.v[i] % m
+        return ans
+
+    def truncate_blocks(self, slong D, slong K):
+        r"""
+        Set to zero, in place, the entries (r, c) with r >= K or c >= K of
+        every D x D block.
+        """
+        cdef slong b, r, c, base
+        if D <= 0 or self.length % (D * D):
+            raise ValueError("the length is not a multiple of %s" % (D * D))
+        for b in range(self.length // (D * D)):
+            base = b * D * D
+            for r in range(D):
+                for c in range(D):
+                    if r >= K or c >= K:
+                        self.v[base + r * D + c] = 0
+
+    def set_strided(self, slong start, slong step, values):
+        r"""
+        Set, in place, the entry ``start + i * step`` to ``values[i]`` (for
+        instance the total masses: the entries (0, 0) of the blocks).
+        """
+        cdef slong i, k
+        m = self.modulus()
+        for i, x in enumerate(values):
+            k = start + i * step
+            if k < 0 or k >= self.length:
+                raise IndexError("index out of range")
+            self.v[k] = <ulong> (int(x) % m)
+
+    def get_strided(self, slong start, slong step, slong count):
+        r"""
+        The entries ``start + i * step`` for ``i < count``.
+        """
+        cdef slong i
+        if count > 0 and (start < 0 or start + (count - 1) * step >= self.length):
+            raise IndexError("index out of range")
+        return [int(self.v[start + i * step]) for i in range(count)]
+
+    def add_blocks(self, NmodVec src, rows, slong D, slong K):
+        r"""
+        Add, in place, the K x K block ``i`` of ``src`` (at ``i K^2``) to the
+        top-left K x K part of the D x D block ``rows[i]`` of ``self`` (at
+        ``rows[i] D^2``), for all ``i``.
+
+        EXAMPLES::
+
+            sage: from darmonpoints.kronhorner import NmodVec
+            sage: v = NmodVec(7, 18)  # two 3 x 3 blocks
+            sage: v.add_blocks(NmodVec(7, entries=[1, 2, 3, 4]), [1], 3, 2)
+            sage: v.list(9, 18)
+            [1, 2, 0, 3, 4, 0, 0, 0, 0]
+        """
+        cdef slong i, r, R, n = len(rows)
+        if src.mod.n != self.mod.n:
+            raise ValueError("the vectors must have the same modulus")
+        if K > D or src.length != n * K * K:
+            raise ValueError("src must have %s blocks of size %s x %s" % (n, K, K))
+        for i in range(n):
+            R = rows[i]
+            if R < 0 or (R + 1) * D * D > self.length:
+                raise IndexError("block %s out of range" % R)
+            for r in range(K):
+                _nmod_vec_add(self.v + R * D * D + r * D, self.v + R * D * D + r * D,
+                              src.v + (i * K + r) * K, K, self.mod)
+
+    def component(self, slong ncomp, slong bs, slong c):
+        r"""
+        The vector of the blocks ``c, c + ncomp, c + 2 ncomp, ...`` of size
+        ``bs`` (for instance the component ``c`` of a `\Lambda`-valued
+        cochain, ``ncomp = 4``).
+        """
+        cdef slong g, ng
+        if bs <= 0 or self.length % (ncomp * bs) or not 0 <= c < ncomp:
+            raise ValueError("invalid blocks")
+        ng = self.length // (ncomp * bs)
+        cdef NmodVec ans = NmodVec(self.modulus(), ng * bs)
+        for g in range(ng):
+            _nmod_vec_set(ans.v + g * bs, self.v + (g * ncomp + c) * bs, bs)
+        return ans
+
+    def mix_components(self, slong ncomp, slong bs, M):
+        r"""
+        The vector whose block ``c`` of every group of ``ncomp`` consecutive
+        blocks of size ``bs`` is ``sum_k M[c][k]`` times the block ``k`` of
+        the group, for an ``ncomp x ncomp`` integer matrix ``M`` (a list of
+        rows).
+
+        EXAMPLES::
+
+            sage: from darmonpoints.kronhorner import NmodVec
+            sage: v = NmodVec(11, entries=[1, 2, 3, 4, 5, 6])  # 3 blocks of size 2
+            sage: v.mix_components(3, 2, [[1, 0, 0], [2, 1, 0], [0, 0, 0]]).list()
+            [1, 2, 5, 8, 0, 0]
+        """
+        cdef slong g, c, k, ng
+        cdef ulong x
+        if bs <= 0 or self.length % (ncomp * bs):
+            raise ValueError("invalid blocks")
+        m = self.modulus()
+        coef = [[int(M[c][k]) % m for k in range(ncomp)] for c in range(ncomp)]
+        ng = self.length // (ncomp * bs)
+        cdef NmodVec ans = NmodVec(m, self.length)
+        for c in range(ncomp):
+            for k in range(ncomp):
+                x = <ulong> coef[c][k]
+                if x == 0:
+                    continue
+                for g in range(ng):
+                    _nmod_vec_scalar_addmul_nmod(ans.v + (g * ncomp + c) * bs,
+                                                 self.v + (g * ncomp + k) * bs, bs, x, self.mod)
+        return ans
+
+    def fil_level(self, p, slong D, slong cap):
+        r"""
+        The filtration level of the cochain: the minimum, over the nonzero
+        entries, of the valuation at ``p`` of the entry plus r + c, where
+        (r, c) is its position in its D x D block (the moment `x^c y^r`),
+        capped at ``cap``.
+
+        EXAMPLES::
+
+            sage: from darmonpoints.kronhorner import NmodVec
+            sage: v = NmodVec(3^6, 8)  # two 2 x 2 blocks
+            sage: v.fil_level(3, 2, 6)
+            6
+            sage: v[1], v[7] = 9, 3; v.fil_level(3, 2, 6)
+            3
+        """
+        cdef ulong pp = <ulong> int(p)
+        cdef ulong x
+        cdef slong i, off, deg, val, best = cap
+        if D <= 0 or self.length % (D * D):
+            raise ValueError("the length is not a multiple of %s" % (D * D))
+        for i in range(self.length):
+            x = self.v[i]
+            if x == 0:
+                continue
+            off = i % (D * D)
+            deg = off // D + off % D
+            val = 0
+            while deg + val < best and x % pp == 0:
+                x = x // pp
+                val += 1
+            if deg + val < best:
+                best = deg + val
+        return best
+
+
+cdef slong * _c_array(seq, slong n) except NULL:
+    r"""
+    A malloc'ed copy of the first ``n`` integers of ``seq`` (to be freed).
+    """
+    cdef slong i
+    cdef slong * a = <slong *> malloc((n + 1) * sizeof(slong))
+    if a == NULL:
+        raise MemoryError
+    try:
+        for i in range(n):
+            a[i] = seq[i]
+    except BaseException:
+        free(a)
+        raise
+    return a
 
 
 cdef extern from "flint/nmod_mat.h":
@@ -192,37 +559,40 @@ cdef class KronHorner:
                 self._load(&self.vals[j * self.ncomp + k], values[j][k])
         self.have_vals = True
 
-    def set_values_array(self, arr):
+    cdef void _load_vec(self, nmod_mat_struct * dest, NmodVec src, slong base, slong D):
+        # dest = the top-left K x K part of the D x D block of src at base
+        cdef slong r, c
+        for r in range(self.K):
+            for c in range(self.K):
+                nmod_mat_set_entry(dest, r, c, src.v[base + r * D + c] % self.n)
+
+    def set_values_vec(self, NmodVec vals, slong D, slong offset=0):
         r"""
-        Store the values of the cocycle from an array of 64-bit integers of
-        shape ``(ngens, ncomp, D, D)`` with ``D >= K`` (non-negative entries;
-        the K x K blocks are taken and reduced modulo the modulus). This is
-        the fast version of :meth:`set_values`.
+        Store the values of the cocycle from the vector ``vals``: the block
+        ``k`` of the value at the generator ``j + 1`` is the top-left K x K
+        part of the D x D block (``D >= K``) at ``offset + (j ncomp + k) D^2``.
+        The entries are reduced modulo the modulus of ``self``, which should
+        divide that of ``vals``. This is the fast version of :meth:`set_values`.
 
         EXAMPLES::
 
-            sage: import numpy as np
-            sage: from darmonpoints.kronhorner import KronHorner
+            sage: from darmonpoints.kronhorner import KronHorner, NmodVec
             sage: H = KronHorner(3^4, 2, 1, False)
             sage: H.set_letter(1, [identity_matrix(ZZ, 2), identity_matrix(ZZ, 2)])
-            sage: H.set_values_array(np.array([[[[1, 2, 7], [3, 4, 7], [7, 7, 7]]]], dtype=np.int64))
+            sage: H.set_values_vec(NmodVec(3^6, entries=[1, 2, 7, 3, 3^4 + 4, 7, 7, 7, 7]), 3)
             sage: H.weight_two((1,))
             [1 2]
             [3 4]
         """
-        cdef const long long[:, :, :, ::1] a = arr
-        cdef slong j, k, r, c
-        cdef long long n = <long long> self.n
-        if a.shape[0] != self.ngens or a.shape[1] != self.ncomp:
-            raise ValueError("the array must have shape (%s, %s, D, D)" % (self.ngens, self.ncomp))
-        if a.shape[2] < self.K or a.shape[3] < self.K:
+        cdef slong j, k
+        if D < self.K:
             raise ValueError("the blocks must be at least %s x %s" % (self.K, self.K))
+        if offset < 0 or offset + self.ngens * self.ncomp * D * D > vals.length:
+            raise ValueError("the vector is too short")
         for j in range(self.ngens):
             for k in range(self.ncomp):
-                for r in range(self.K):
-                    for c in range(self.K):
-                        nmod_mat_set_entry(&self.vals[j * self.ncomp + k], r, c,
-                                           <ulong> (a[j, k, r, c] % n))
+                self._load_vec(&self.vals[j * self.ncomp + k], vals,
+                               offset + (j * self.ncomp + k) * D * D, D)
         self.have_vals = True
 
     cdef object _to_sage(self, nmod_mat_struct * M):
@@ -270,40 +640,45 @@ cdef class KronHorner:
             nmod_mat_mul(X, B2, u1)
             nmod_mat_add(&nv[3], &nv[3], X)
 
-    def set_cosets(self, cosets):
-        r"""
-        Store the matrices of the elements ``cosets[k]`` (lists as in
-        :meth:`set_letter`), by which :meth:`trie_apply` multiplies the
-        values at the words. It can also be an int64 array of shape
-        ``(m, nfac, D, D)`` with ``D >= K`` and non-negative entries (the
-        K x K blocks are taken).
-        """
-        cdef slong k, m, i, r, c
-        cdef const long long[:, :, :, ::1] a
-        cdef long long nn = <long long> self.n
+    cdef void _alloc_cosets(self, slong m) except *:
+        cdef slong i
         for i in range(self.ncos * self.nfac):
             nmod_mat_clear(&self.cos[i])
         free(self.cos)
         self.cos = NULL
         self.ncos = 0
-        m = len(cosets)
         self.cos = <nmod_mat_struct *> malloc((m * self.nfac + 1) * sizeof(nmod_mat_struct))
         if self.cos == NULL:
             raise MemoryError
         for i in range(m * self.nfac):
             nmod_mat_init(&self.cos[i], self.K, self.K, self.n)
         self.ncos = m
-        if hasattr(cosets, "shape"):
-            a = cosets
-            if a.shape[1] < self.nfac or a.shape[2] < self.K or a.shape[3] < self.K:
-                raise ValueError("the array must have shape (m, %s, D, D) with D >= %s" % (self.nfac, self.K))
-            for i in range(m):
-                for k in range(self.nfac):
-                    for r in range(self.K):
-                        for c in range(self.K):
-                            nmod_mat_set_entry(&self.cos[i * self.nfac + k], r, c,
-                                               <ulong> (a[i, k, r, c] % nn))
-            return
+
+    def set_cosets_vec(self, NmodVec cos, slong nf, slong D):
+        r"""
+        As :meth:`set_cosets`, from the vector ``cos`` of ``m`` groups of
+        ``nf >= nfac`` blocks of size D x D (``D >= K``): the first ``nfac``
+        blocks of each group are the matrices of an element (their top-left
+        K x K parts are taken).
+        """
+        cdef slong i, k, m
+        if nf < self.nfac or D < self.K or cos.length % (nf * D * D):
+            raise ValueError("invalid blocks: %s per element of size %s x %s are needed" % (self.nfac, self.K, self.K))
+        m = cos.length // (nf * D * D)
+        self._alloc_cosets(m)
+        for i in range(m):
+            for k in range(self.nfac):
+                self._load_vec(&self.cos[i * self.nfac + k], cos, (i * nf + k) * D * D, D)
+
+    def set_cosets(self, cosets):
+        r"""
+        Store the matrices of the elements ``cosets[k]`` (lists as in
+        :meth:`set_letter`), by which :meth:`trie_apply` multiplies the
+        values at the words. See also :meth:`set_cosets_vec`.
+        """
+        cdef slong k, m, i
+        m = len(cosets)
+        self._alloc_cosets(m)
         for i in range(m):
             if len(cosets[i]) < self.nfac:
                 raise ValueError("%s matrices are needed" % self.nfac)
@@ -323,16 +698,14 @@ cdef class KronHorner:
         of :meth:`weight_two` (or :meth:`lam`), so suffixes shared by several
         words are evaluated once.
 
-        Without ``out_cosets``, return the values at the nodes ``outputs`` as
-        an array of shape ``(len(outputs), ncomp, K, K)`` (zero for an output
-        -1). With them, return the array of shape ``(nslots, ncomp, K, K)``
-        whose entry ``s`` is the sum of ``h_q . v_q`` over the ``q`` with
-        ``out_slots[q] = s``, where ``v_q`` is the value at the node
-        ``outputs[q]`` and ``h_q`` the element ``out_cosets[q]`` (see
-        :meth:`set_cosets`).
+        All of them are sequences of integers. Without ``out_cosets``, return
+        the values at the nodes ``outputs`` as an :class:`NmodVec` of
+        ``len(outputs) ncomp`` blocks of size K x K (zero for an output -1).
+        With them, return the ``nslots ncomp`` blocks whose group ``s`` is the
+        sum of ``h_q . v_q`` over the ``q`` with ``out_slots[q] = s``, where
+        ``v_q`` is the value at the node ``outputs[q]`` and ``h_q`` the
+        element ``out_cosets[q]`` (see :meth:`set_cosets`).
         """
-        import numpy as np
-
         cdef slong nn = len(letters)
         cdef slong nout = len(outputs)
         cdef slong ncomp = 4 if lam else 1
@@ -351,20 +724,21 @@ cdef class KronHorner:
         cdef nmod_mat_struct * B1T = NULL
         cdef nmod_mat_struct * D = &self.tmp[0]    # 4 blocks: the parent value minus b
         cdef nmod_mat_struct * hv = &self.tmp[4]   # 4 blocks: h . v
+        cdef slong * L = NULL
+        cdef slong * Pa = NULL
+        cdef slong * Ou = NULL
+        cdef slong * Co = NULL
+        cdef slong * Sl = NULL
+        cdef NmodVec out
+        cdef slong KK = self.K * self.K
         if not self.have_vals:
             raise ValueError("no values stored")
         if lam and not self.lam_ok:
             raise ValueError("this KronHorner does not have the matrices B1, B2")
-        cdef long[:] L = np.ascontiguousarray(letters, dtype=np.int64)
-        cdef long[:] Pa = np.ascontiguousarray(parents, dtype=np.int64)
-        cdef long[:] Ou = np.ascontiguousarray(outputs, dtype=np.int64)
-        cdef long[:] Co
-        cdef long[:] Sl
-        if acc:
-            Co = np.ascontiguousarray(out_cosets, dtype=np.int64)
-            Sl = np.ascontiguousarray(out_slots, dtype=np.int64)
-            if len(Co) != nout or len(Sl) != nout:
-                raise ValueError("out_cosets and out_slots must be as long as outputs")
+        if len(parents) != nn:
+            raise ValueError("letters and parents must have the same length")
+        if acc and (len(out_cosets) != nout or len(out_slots) != nout):
+            raise ValueError("out_cosets and out_slots must be as long as outputs")
         nodes = <nmod_mat_struct *> malloc((nn * ncomp + 1) * sizeof(nmod_mat_struct))
         if nodes == NULL:
             raise MemoryError
@@ -377,11 +751,19 @@ cdef class KronHorner:
             for k in range(nslots * ncomp):
                 nmod_mat_init(&sums[k], self.K, self.K, self.n)
         try:
+            L = _c_array(letters, nn)
+            Pa = _c_array(parents, nn)
+            Ou = _c_array(outputs, nout)
+            if acc:
+                Co = _c_array(out_cosets, nout)
+                Sl = _c_array(out_slots, nout)
             for k in range(nn):
                 i = <int> L[k]
                 par = Pa[k]
                 if par >= k:
                     raise ValueError("the parents must come before their children")
+                if i == 0 or abs(i) > self.ngens:
+                    raise ValueError("invalid letter %s" % i)
                 b = &self.vals[(abs(i) - 1) * self.ncomp]
                 nv = &nodes[k * ncomp]
                 A2 = self._f(i, 0)
@@ -416,6 +798,8 @@ cdef class KronHorner:
                     o = Ou[q]
                     if o < 0:
                         continue
+                    if o >= nn:
+                        raise ValueError("invalid output node %s" % o)
                     h = Co[q]
                     sl = Sl[q]
                     if h < 0 or h >= self.ncos or sl < 0 or sl >= nslots:
@@ -428,7 +812,7 @@ cdef class KronHorner:
                     for c in range(ncomp):
                         nmod_mat_add(&sums[sl * ncomp + c], &sums[sl * ncomp + c], &hv[c])
                 nout = nslots
-            out = np.zeros((nout, ncomp, self.K, self.K), dtype=np.int64)
+            out = NmodVec(int(self.n), nout * ncomp * KK)
             for q in range(nout):
                 if acc:
                     pv = &sums[q * ncomp]
@@ -436,13 +820,20 @@ cdef class KronHorner:
                     o = Ou[q]
                     if o < 0:
                         continue
+                    if o >= nn:
+                        raise ValueError("invalid output node %s" % o)
                     pv = &nodes[o * ncomp]
                 for c in range(ncomp):
                     for r in range(self.K):
                         for cc in range(self.K):
-                            out[q, c, r, cc] = <long long> nmod_mat_get_entry(&pv[c], r, cc)
+                            out.v[(q * ncomp + c) * KK + r * self.K + cc] = nmod_mat_get_entry(&pv[c], r, cc)
             return out
         finally:
+            free(L)
+            free(Pa)
+            free(Ou)
+            free(Co)
+            free(Sl)
             for k in range(nn * ncomp):
                 nmod_mat_clear(&nodes[k])
             free(nodes)
@@ -454,12 +845,13 @@ cdef class KronHorner:
     def trie_weight_two(self, letters, parents, outputs):
         r"""
         The weight-two values at the nodes ``outputs`` of the trie of suffixes
-        given by ``letters`` and ``parents`` (see ``_trie``), as an array of
-        shape ``(len(outputs), 1, K, K)``; an output -1 gives zero.
+        given by ``letters`` and ``parents`` (see ``_trie``), as an
+        :class:`NmodVec` of ``len(outputs)`` blocks of size K x K; an output
+        -1 gives zero.
 
         EXAMPLES::
 
-            sage: from darmonpoints.kronhorner import KronHorner
+            sage: from darmonpoints.kronhorner import KronHorner, NmodVec
             sage: H = KronHorner(3^5, 2, 2, False)
             sage: H.set_letter(1, [matrix(ZZ, 2, [1, 3, 0, 2]), matrix(ZZ, 2, [2, 1, 3, 1])])
             sage: H.set_letter(2, [matrix(ZZ, 2, [2, 0, 3, 1]), matrix(ZZ, 2, [1, 6, 0, 1])])
@@ -468,7 +860,8 @@ cdef class KronHorner:
             sage: # words (2, 1), (1, 1) and (-1, 2, 1) share the suffix (1,)
             sage: words = [(2, 1), (1, 1), (-1, 2, 1)]
             sage: out = H.trie_weight_two([1, 2, 1, -1], [-1, 0, 0, 1], [1, 2, 3])
-            sage: all(matrix(ZZ, out[q, 0].tolist()) == H.weight_two(w) for q, w in enumerate(words))
+            sage: block = lambda q: matrix(ZZ, 2, out.list(4 * q, 4 * q + 4))
+            sage: all(block(q) == H.weight_two(w) for q, w in enumerate(words))
             True
 
         With the action of cosets, summed into two slots::
@@ -477,9 +870,17 @@ cdef class KronHorner:
             sage: H.set_cosets(h)
             sage: out = H.trie_apply([1, 2, 1, -1], [-1, 0, 0, 1], [1, 2, 3], [0, 1, 1], [1, 0, 1], 2)
             sage: act = lambda k, v: h[k][0] * v * h[k][1]
-            sage: matrix(ZZ, out[0, 0].tolist()) == act(1, H.weight_two(words[1])) % 3^5
+            sage: block(0) == act(1, H.weight_two(words[1])) % 3^5
             True
-            sage: matrix(ZZ, out[1, 0].tolist()) == (act(0, H.weight_two(words[0])) + act(1, H.weight_two(words[2]))) % 3^5
+            sage: block(1) == (act(0, H.weight_two(words[0])) + act(1, H.weight_two(words[2]))) % 3^5
+            True
+
+        The same, with the matrices of the cosets in an :class:`NmodVec`
+        (blocks of size 3 x 3, of which the top-left 2 x 2 parts are used)::
+
+            sage: pad = lambda m: list(m.augment(zero_vector(ZZ, 2)).stack(zero_vector(ZZ, 3)).list())
+            sage: H.set_cosets_vec(NmodVec(3^5, entries=sum((pad(m) for hk in h for m in hk), [])), 2, 3)
+            sage: H.trie_apply([1, 2, 1, -1], [-1, 0, 0, 1], [1, 2, 3], [0, 1, 1], [1, 0, 1], 2).list() == out.list()
             True
         """
         return self._trie(letters, parents, outputs, False, False)
@@ -487,7 +888,8 @@ cdef class KronHorner:
     def trie_lam(self, letters, parents, outputs, bint three=False):
         r"""
         As :meth:`trie_weight_two` for `\Lambda`-valued cocycles (see
-        :meth:`lam`); returns an array of shape ``(len(outputs), 4, K, K)``.
+        :meth:`lam`); returns ``4 len(outputs)`` blocks of size K x K (the
+        four components of each value).
         """
         return self._trie(letters, parents, outputs, True, three)
 
@@ -496,7 +898,8 @@ cdef class KronHorner:
         The sums ``sum_q h_q . c(w_q)`` grouped by slot, where ``w_q`` is the
         word of the node ``outputs[q]`` of the trie, ``h_q`` the element
         ``cosets[q]`` (stored with :meth:`set_cosets`) and the slot is
-        ``slots[q]``; an array of shape ``(nslots, ncomp, K, K)``. For a
+        ``slots[q]``; an :class:`NmodVec` of ``nslots ncomp`` blocks of size
+        K x K. For a
         ``lam`` kernel the values are in `\Lambda` (or `\Lambda/(\epsilon_1
         \epsilon_2)` with ``three``). See :meth:`trie_weight_two`.
         """
