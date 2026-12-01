@@ -446,24 +446,21 @@ comparison is <code class="docutils literal notranslate"><span class="pre">False
 </dd></dl>
 
 <dl class="py method">
+<dt class="sig sig-object py" id="darmonpoints.cohomology_abstract.CohomologyGroup.generator_acting_factors">
+<span class="sig-name descname"><span class="pre">generator_acting_factors</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">g</span></span></em><span class="sig-paren">)</span><a class="reference internal" href="_modules/darmonpoints/cohomology_abstract.html#CohomologyGroup.generator_acting_factors"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#darmonpoints.cohomology_abstract.CohomologyGroup.generator_acting_factors" title="Link to this definition">¶</a></dt>
+<dd><p>The factors of the action of <code class="docutils literal notranslate"><span class="pre">g</span></code> on the coefficient module, when it
+has <code class="docutils literal notranslate"><span class="pre">acting_factors</span></code> (the action is then a Kronecker product, which
+is much cheaper to store and to apply than its matrix), as used by
+<code class="docutils literal notranslate"><span class="pre">V.act_factored</span></code>. The results are cached, with a bounded cache.</p>
+</dd></dl>
+
+<dl class="py method">
 <dt class="sig sig-object py" id="darmonpoints.cohomology_abstract.CohomologyGroup.generator_acting_matrix">
 <span class="sig-name descname"><span class="pre">generator_acting_matrix</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">g</span></span></em><span class="sig-paren">)</span><a class="reference internal" href="_modules/darmonpoints/cohomology_abstract.html#CohomologyGroup.generator_acting_matrix"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#darmonpoints.cohomology_abstract.CohomologyGroup.generator_acting_matrix" title="Link to this definition">¶</a></dt>
-<dd><p>EXAMPLES:</p>
-<div class="highlight-default notranslate"><div class="highlight"><pre><span></span><span class="n">sage</span><span class="p">:</span> <span class="k">class</span><span class="w"> </span><span class="nc">Foo</span><span class="p">:</span>
-<span class="o">....</span><span class="p">:</span>     <span class="k">def</span><span class="w"> </span><span class="fm">__init__</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">x</span><span class="p">):</span>
-<span class="o">....</span><span class="p">:</span>         <span class="bp">self</span><span class="o">.</span><span class="n">_x</span> <span class="o">=</span> <span class="n">x</span>
-<span class="o">....</span><span class="p">:</span>     <span class="nd">@cached_method</span>
-<span class="o">....</span><span class="p">:</span>     <span class="k">def</span><span class="w"> </span><span class="nf">f</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="o">*</span><span class="n">args</span><span class="p">):</span>
-<span class="o">....</span><span class="p">:</span>         <span class="k">return</span> <span class="bp">self</span><span class="o">.</span><span class="n">_x</span><span class="o">^</span><span class="mi">2</span>
-<span class="n">sage</span><span class="p">:</span> <span class="n">a</span> <span class="o">=</span> <span class="n">Foo</span><span class="p">(</span><span class="mi">2</span><span class="p">)</span>
-<span class="n">sage</span><span class="p">:</span> <span class="n">a</span><span class="o">.</span><span class="n">f</span><span class="o">.</span><span class="n">cache</span>
-<span class="p">{}</span>
-<span class="n">sage</span><span class="p">:</span> <span class="n">a</span><span class="o">.</span><span class="n">f</span><span class="p">()</span>
-<span class="mi">4</span>
-<span class="n">sage</span><span class="p">:</span> <span class="n">a</span><span class="o">.</span><span class="n">f</span><span class="o">.</span><span class="n">cache</span>
-<span class="p">{((),</span> <span class="p">()):</span> <span class="mi">4</span><span class="p">}</span>
-</pre></div>
-</div>
+<dd><p>The matrix of the action of <code class="docutils literal notranslate"><span class="pre">g</span></code> on the coefficient module.</p>
+<p>The results are cached, but the cache is bounded: <code class="docutils literal notranslate"><span class="pre">g</span></code> is in general not
+a generator but any monomial of a group algebra element, such as a
+prefix of a long word, and there are many of those.</p>
 </dd></dl>
 
 <dl class="py method">
@@ -692,10 +689,23 @@ this is the power series L_p(mu,id,z,w), mu the p-adic L-function of phi.</p>
 
 <dl class="py method">
 <dt class="sig sig-object py" id="darmonpoints.cohomology_arithmetic.ArithCohBianchi.improve">
-<span class="sig-name descname"><span class="pre">improve</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">Phi</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">prec</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">sign</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">progress_bar</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">False</span></span></em><span class="sig-paren">)</span><a class="reference internal" href="_modules/darmonpoints/cohomology_arithmetic.html#ArithCohBianchi.improve"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#darmonpoints.cohomology_arithmetic.ArithCohBianchi.improve" title="Link to this definition">¶</a></dt>
+<span class="sig-name descname"><span class="pre">improve</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">Phi</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">prec</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">sign</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">progress_bar</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">False</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">growing</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">True</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">apply_Up</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em><span class="sig-paren">)</span><a class="reference internal" href="_modules/darmonpoints/cohomology_arithmetic.html#ArithCohBianchi.improve"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#darmonpoints.cohomology_arithmetic.ArithCohBianchi.improve" title="Link to this definition">¶</a></dt>
 <dd><p>Repeatedly applies U_p. Used in lifting theorems: ‘improves’ the precision of
 an overconvergent lift.</p>
 <p>(Applies the Bianchi version of Greenberg’s lifting idea)</p>
+<p>INPUT:</p>
+<ul class="simple">
+<li><p><code class="docutils literal notranslate"><span class="pre">growing</span></code> – (default: True) work in the first steps with fewer
+moments and a smaller precision. The step n of the iteration only
+determines the class modulo the filtration step n + 2, so it can be
+computed with the moments x^i y^j for i, j &lt; K = n + 2 modulo p^K
+(see <code class="docutils literal notranslate"><span class="pre">BianchiDistributions.working_size</span></code>). This reduces the
+cost of the iteration by about a factor 4. It assumes that <code class="docutils literal notranslate"><span class="pre">Phi</span></code>
+is an eigenclass of <code class="docutils literal notranslate"><span class="pre">sign</span> <span class="pre">*</span> <span class="pre">U</span></code> with eigenvalue one, whose total
+masses are then preserved by every step; this is checked.</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">apply_Up</span></code> – a function that applies <code class="docutils literal notranslate"><span class="pre">sign</span></code> times U_p to a class
+(by default, <code class="docutils literal notranslate"><span class="pre">self.apply_Up</span></code>); this is for parallel versions.</p></li>
+</ul>
 </dd></dl>
 
 </dd></dl>
@@ -1493,6 +1503,7 @@ or the answer is not valued in degree-zero divisors:</p>
 <li><a class="reference internal" href="#darmonpoints.cohomology_abstract.CohomologyGroup.eval_at_genpow"><code class="docutils literal notranslate"><span class="pre">CohomologyGroup.eval_at_genpow()</span></code></a></li>
 <li><a class="reference internal" href="#darmonpoints.cohomology_abstract.CohomologyGroup.fox_gradient"><code class="docutils literal notranslate"><span class="pre">CohomologyGroup.fox_gradient()</span></code></a></li>
 <li><a class="reference internal" href="#darmonpoints.cohomology_abstract.CohomologyGroup.gen"><code class="docutils literal notranslate"><span class="pre">CohomologyGroup.gen()</span></code></a></li>
+<li><a class="reference internal" href="#darmonpoints.cohomology_abstract.CohomologyGroup.generator_acting_factors"><code class="docutils literal notranslate"><span class="pre">CohomologyGroup.generator_acting_factors()</span></code></a></li>
 <li><a class="reference internal" href="#darmonpoints.cohomology_abstract.CohomologyGroup.generator_acting_matrix"><code class="docutils literal notranslate"><span class="pre">CohomologyGroup.generator_acting_matrix()</span></code></a></li>
 <li><a class="reference internal" href="#darmonpoints.cohomology_abstract.CohomologyGroup.gens"><code class="docutils literal notranslate"><span class="pre">CohomologyGroup.gens()</span></code></a></li>
 <li><a class="reference internal" href="#darmonpoints.cohomology_abstract.CohomologyGroup.get_fox_term"><code class="docutils literal notranslate"><span class="pre">CohomologyGroup.get_fox_term()</span></code></a></li>

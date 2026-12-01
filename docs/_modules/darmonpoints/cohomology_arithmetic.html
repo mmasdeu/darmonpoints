@@ -307,6 +307,7 @@
 <span class="sd">sage: [q.norm() + 1 - E.reduction(q).cardinality() for q in [primes[0], ell]]</span>
 <span class="sd">[-4, -2]</span>
 <span class="sd">"""</span>
+
 <span class="kn">import</span><span class="w"> </span><span class="nn">operator</span>
 <span class="kn">import</span><span class="w"> </span><span class="nn">os</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">collections</span><span class="w"> </span><span class="kn">import</span> <span class="n">defaultdict</span>
@@ -2094,15 +2095,56 @@
         <span class="k">return</span> <span class="n">ans</span></div>
 
 
+    <span class="k">def</span><span class="w"> </span><span class="nf">_truncate_to_block</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">c</span><span class="p">,</span> <span class="n">K</span><span class="p">,</span> <span class="n">masses</span><span class="p">):</span>
+<span class="w">        </span><span class="sa">r</span><span class="sd">"""</span>
+<span class="sd">        The class with the values of ``c`` restricted to the moments x^i y^j</span>
+<span class="sd">        with i, j &lt; K (the others are set to zero), modulo p^K, and with the</span>
+<span class="sd">        total masses (the moment (0, 0)) equal to ``masses``.</span>
+<span class="sd">        """</span>
+        <span class="n">V</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">coefficient_module</span><span class="p">()</span>
+        <span class="n">depth</span><span class="p">,</span> <span class="n">pK</span> <span class="o">=</span> <span class="n">V</span><span class="o">.</span><span class="n">_depth</span><span class="p">,</span> <span class="n">V</span><span class="o">.</span><span class="n">_p</span><span class="o">**</span><span class="n">K</span>
+        <span class="n">vals</span> <span class="o">=</span> <span class="p">[]</span>
+        <span class="k">for</span> <span class="n">v</span><span class="p">,</span> <span class="n">mass</span> <span class="ow">in</span> <span class="nb">zip</span><span class="p">(</span><span class="n">c</span><span class="o">.</span><span class="n">values</span><span class="p">(),</span> <span class="n">masses</span><span class="p">):</span>
+            <span class="n">m</span> <span class="o">=</span> <span class="n">v</span><span class="o">.</span><span class="n">_moments</span>
+            <span class="n">new</span> <span class="o">=</span> <span class="n">matrix</span><span class="p">(</span><span class="n">ZZ</span><span class="p">,</span> <span class="n">depth</span> <span class="o">*</span> <span class="n">depth</span><span class="p">,</span> <span class="mi">1</span><span class="p">)</span>
+            <span class="k">for</span> <span class="n">j</span> <span class="ow">in</span> <span class="nb">range</span><span class="p">(</span><span class="n">K</span><span class="p">):</span>
+                <span class="k">for</span> <span class="n">i</span> <span class="ow">in</span> <span class="nb">range</span><span class="p">(</span><span class="n">K</span><span class="p">):</span>
+                    <span class="n">new</span><span class="p">[</span><span class="n">j</span> <span class="o">*</span> <span class="n">depth</span> <span class="o">+</span> <span class="n">i</span><span class="p">,</span> <span class="mi">0</span><span class="p">]</span> <span class="o">=</span> <span class="n">ZZ</span><span class="p">(</span><span class="n">m</span><span class="p">[</span><span class="n">j</span> <span class="o">*</span> <span class="n">depth</span> <span class="o">+</span> <span class="n">i</span><span class="p">,</span> <span class="mi">0</span><span class="p">])</span> <span class="o">%</span> <span class="n">pK</span>
+            <span class="n">new</span><span class="p">[</span><span class="mi">0</span><span class="p">,</span> <span class="mi">0</span><span class="p">]</span> <span class="o">=</span> <span class="n">mass</span>
+            <span class="n">vals</span><span class="o">.</span><span class="n">append</span><span class="p">(</span><span class="n">V</span><span class="p">(</span><span class="n">new</span><span class="p">))</span>
+        <span class="k">return</span> <span class="bp">self</span><span class="p">(</span><span class="n">vals</span><span class="p">)</span>
+
 <div class="viewcode-block" id="ArithCohBianchi.improve">
 <a class="viewcode-back" href="../../cohomology.html#darmonpoints.cohomology_arithmetic.ArithCohBianchi.improve">[docs]</a>
-    <span class="k">def</span><span class="w"> </span><span class="nf">improve</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">Phi</span><span class="p">,</span> <span class="n">prec</span><span class="o">=</span><span class="kc">None</span><span class="p">,</span> <span class="n">sign</span><span class="o">=</span><span class="kc">None</span><span class="p">,</span> <span class="n">progress_bar</span><span class="o">=</span><span class="kc">False</span><span class="p">):</span>
+    <span class="k">def</span><span class="w"> </span><span class="nf">improve</span><span class="p">(</span>
+        <span class="bp">self</span><span class="p">,</span>
+        <span class="n">Phi</span><span class="p">,</span>
+        <span class="n">prec</span><span class="o">=</span><span class="kc">None</span><span class="p">,</span>
+        <span class="n">sign</span><span class="o">=</span><span class="kc">None</span><span class="p">,</span>
+        <span class="n">progress_bar</span><span class="o">=</span><span class="kc">False</span><span class="p">,</span>
+        <span class="n">growing</span><span class="o">=</span><span class="kc">True</span><span class="p">,</span>
+        <span class="n">apply_Up</span><span class="o">=</span><span class="kc">None</span><span class="p">,</span>
+    <span class="p">):</span>
 <span class="w">        </span><span class="sa">r</span><span class="sd">"""</span>
 
 <span class="sd">        Repeatedly applies U_p. Used in lifting theorems: 'improves' the precision of</span>
 <span class="sd">        an overconvergent lift.</span>
 
 <span class="sd">        (Applies the Bianchi version of Greenberg's lifting idea)</span>
+
+<span class="sd">        INPUT:</span>
+
+<span class="sd">        - ``growing`` -- (default: True) work in the first steps with fewer</span>
+<span class="sd">          moments and a smaller precision. The step n of the iteration only</span>
+<span class="sd">          determines the class modulo the filtration step n + 2, so it can be</span>
+<span class="sd">          computed with the moments x^i y^j for i, j &lt; K = n + 2 modulo p^K</span>
+<span class="sd">          (see ``BianchiDistributions.working_size``). This reduces the</span>
+<span class="sd">          cost of the iteration by about a factor 4. It assumes that ``Phi``</span>
+<span class="sd">          is an eigenclass of ``sign * U`` with eigenvalue one, whose total</span>
+<span class="sd">          masses are then preserved by every step; this is checked.</span>
+
+<span class="sd">        - ``apply_Up`` -- a function that applies ``sign`` times U_p to a class</span>
+<span class="sd">          (by default, ``self.apply_Up``); this is for parallel versions.</span>
 
 <span class="sd">        """</span>
         <span class="n">U</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">coefficient_module</span><span class="p">()</span>
@@ -2114,7 +2156,29 @@
         <span class="n">pi</span><span class="p">,</span> <span class="n">pi_bar</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">P_gen</span><span class="p">,</span> <span class="bp">self</span><span class="o">.</span><span class="n">Pbar_gen</span>
         <span class="n">p</span> <span class="o">=</span> <span class="n">pi</span><span class="o">.</span><span class="n">norm</span><span class="p">()</span>
 
-        <span class="n">h2</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">apply_Up</span><span class="p">(</span><span class="n">Phi</span><span class="p">,</span> <span class="n">group</span><span class="o">=</span><span class="n">group</span><span class="p">,</span> <span class="n">scale</span><span class="o">=</span><span class="n">sign</span><span class="p">,</span> <span class="n">progress_bar</span><span class="o">=</span><span class="n">progress_bar</span><span class="p">)</span>
+        <span class="k">if</span> <span class="n">apply_Up</span> <span class="ow">is</span> <span class="kc">None</span><span class="p">:</span>
+            <span class="n">apply_Up</span> <span class="o">=</span> <span class="k">lambda</span> <span class="n">c</span><span class="p">:</span> <span class="bp">self</span><span class="o">.</span><span class="n">apply_Up</span><span class="p">(</span>
+                <span class="n">c</span><span class="p">,</span> <span class="n">group</span><span class="o">=</span><span class="n">group</span><span class="p">,</span> <span class="n">scale</span><span class="o">=</span><span class="n">sign</span><span class="p">,</span> <span class="n">progress_bar</span><span class="o">=</span><span class="n">progress_bar</span>
+            <span class="p">)</span>
+
+        <span class="n">grown</span> <span class="o">=</span> <span class="kc">False</span>
+        <span class="k">if</span> <span class="n">growing</span> <span class="ow">and</span> <span class="nb">hasattr</span><span class="p">(</span><span class="n">U</span><span class="p">,</span> <span class="s2">"working_size"</span><span class="p">):</span>
+            <span class="n">grown</span> <span class="o">=</span> <span class="kc">True</span>
+            <span class="n">masses</span> <span class="o">=</span> <span class="p">[</span><span class="n">ZZ</span><span class="p">(</span><span class="n">v</span><span class="o">.</span><span class="n">_moments</span><span class="p">[</span><span class="mi">0</span><span class="p">,</span> <span class="mi">0</span><span class="p">])</span> <span class="k">for</span> <span class="n">v</span> <span class="ow">in</span> <span class="n">Phi</span><span class="o">.</span><span class="n">values</span><span class="p">()]</span>
+            <span class="n">h</span> <span class="o">=</span> <span class="n">Phi</span>
+            <span class="k">for</span> <span class="n">K</span> <span class="ow">in</span> <span class="nb">range</span><span class="p">(</span><span class="mi">2</span><span class="p">,</span> <span class="n">U</span><span class="o">.</span><span class="n">_depth</span><span class="p">):</span>
+                <span class="n">h</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">_truncate_to_block</span><span class="p">(</span><span class="n">h</span><span class="p">,</span> <span class="n">K</span><span class="p">,</span> <span class="n">masses</span><span class="p">)</span>
+                <span class="k">with</span> <span class="n">U</span><span class="o">.</span><span class="n">working_size</span><span class="p">(</span><span class="n">K</span><span class="p">):</span>
+                    <span class="n">h</span> <span class="o">=</span> <span class="n">apply_Up</span><span class="p">(</span><span class="n">h</span><span class="p">)</span>
+                <span class="n">new_masses</span> <span class="o">=</span> <span class="p">[</span><span class="n">ZZ</span><span class="p">(</span><span class="n">v</span><span class="o">.</span><span class="n">_moments</span><span class="p">[</span><span class="mi">0</span><span class="p">,</span> <span class="mi">0</span><span class="p">])</span> <span class="k">for</span> <span class="n">v</span> <span class="ow">in</span> <span class="n">h</span><span class="o">.</span><span class="n">values</span><span class="p">()]</span>
+                <span class="k">if</span> <span class="nb">any</span><span class="p">((</span><span class="n">a</span> <span class="o">-</span> <span class="n">b</span><span class="p">)</span> <span class="o">%</span> <span class="n">U</span><span class="o">.</span><span class="n">_p</span><span class="o">**</span><span class="n">K</span> <span class="o">!=</span> <span class="mi">0</span> <span class="k">for</span> <span class="n">a</span><span class="p">,</span> <span class="n">b</span> <span class="ow">in</span> <span class="nb">zip</span><span class="p">(</span><span class="n">new_masses</span><span class="p">,</span> <span class="n">masses</span><span class="p">)):</span>
+                    <span class="k">raise</span> <span class="ne">RuntimeError</span><span class="p">(</span>
+                        <span class="s2">"The total masses are not preserved by U_p: Phi is not an eigenclass of sign * U_p"</span>
+                    <span class="p">)</span>
+                <span class="n">verbose</span><span class="p">(</span><span class="s2">"Applied Up at working size </span><span class="si">%s</span><span class="s2">"</span> <span class="o">%</span> <span class="n">K</span><span class="p">)</span>
+            <span class="n">Phi</span> <span class="o">=</span> <span class="n">h</span>
+
+        <span class="n">h2</span> <span class="o">=</span> <span class="n">apply_Up</span><span class="p">(</span><span class="n">Phi</span><span class="p">)</span>
 
         <span class="k">if</span> <span class="n">progress_bar</span><span class="p">:</span>
             <span class="n">update_progress</span><span class="p">(</span><span class="nb">float</span><span class="p">(</span><span class="mi">0</span><span class="p">)</span> <span class="o">/</span> <span class="nb">float</span><span class="p">(</span><span class="n">prec</span><span class="p">),</span> <span class="s2">"f|Up"</span><span class="p">)</span>
@@ -2130,18 +2194,23 @@
         <span class="k">else</span><span class="p">:</span>
             <span class="n">verbose</span><span class="p">(</span><span class="s2">"Applied Up once"</span><span class="p">)</span>
         <span class="n">old_val</span> <span class="o">=</span> <span class="n">current_val</span> <span class="o">-</span> <span class="mi">1</span>
-        <span class="k">while</span> <span class="n">ii</span> <span class="o">&lt;</span> <span class="mi">3</span> <span class="ow">or</span> <span class="p">(</span><span class="n">current_val</span> <span class="o">&lt;</span> <span class="n">prec</span> <span class="ow">and</span> <span class="n">current_val</span> <span class="o">&gt;</span> <span class="n">old_val</span><span class="p">):</span>
+        <span class="c1"># After the growing steps the class is already close to the fixed point,</span>
+        <span class="c1"># so there is no need to force three more steps.</span>
+        <span class="k">while</span> <span class="n">ii</span> <span class="o">&lt;</span> <span class="p">(</span><span class="mi">0</span> <span class="k">if</span> <span class="n">grown</span> <span class="k">else</span> <span class="mi">3</span><span class="p">)</span> <span class="ow">or</span> <span class="p">(</span>
+            <span class="n">current_val</span> <span class="o">&lt;</span> <span class="n">prec</span> <span class="ow">and</span> <span class="n">current_val</span> <span class="o">&gt;</span> <span class="n">old_val</span>
+        <span class="p">):</span>
             <span class="n">h1</span> <span class="o">=</span> <span class="n">h2</span>
             <span class="n">old_val</span> <span class="o">=</span> <span class="n">current_val</span>
             <span class="n">ii</span> <span class="o">+=</span> <span class="mi">1</span>
-            <span class="n">h2</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">apply_Up</span><span class="p">(</span><span class="n">h1</span><span class="p">,</span> <span class="n">group</span><span class="o">=</span><span class="n">group</span><span class="p">,</span> <span class="n">scale</span><span class="o">=</span><span class="n">sign</span><span class="p">,</span> <span class="n">progress_bar</span><span class="o">=</span><span class="n">progress_bar</span><span class="p">)</span>
+            <span class="n">h2</span> <span class="o">=</span> <span class="n">apply_Up</span><span class="p">(</span><span class="n">h1</span><span class="p">)</span>
 
             <span class="k">if</span> <span class="n">progress_bar</span><span class="p">:</span>
                 <span class="n">update_progress</span><span class="p">(</span><span class="nb">float</span><span class="p">(</span><span class="n">current_val</span><span class="p">)</span> <span class="o">/</span> <span class="nb">float</span><span class="p">(</span><span class="n">prec</span><span class="p">),</span> <span class="s2">"f|Up"</span><span class="p">)</span>
             <span class="n">current_val</span> <span class="o">=</span> <span class="nb">min</span><span class="p">(</span>
                 <span class="p">[(</span><span class="n">u</span> <span class="o">-</span> <span class="n">v</span><span class="p">)</span><span class="o">.</span><span class="n">valuation</span><span class="p">()</span> <span class="k">for</span> <span class="n">u</span><span class="p">,</span> <span class="n">v</span> <span class="ow">in</span> <span class="nb">zip</span><span class="p">(</span><span class="n">h2</span><span class="o">.</span><span class="n">values</span><span class="p">(),</span> <span class="n">h1</span><span class="o">.</span><span class="n">values</span><span class="p">())]</span>
             <span class="p">)</span>
-            <span class="k">if</span> <span class="n">ii</span> <span class="o">==</span> <span class="mi">2</span> <span class="ow">and</span> <span class="n">current_val</span> <span class="o">&lt;=</span> <span class="n">old_val</span><span class="p">:</span>
+            <span class="c1"># (once the target precision is reached the distance stops growing)</span>
+            <span class="k">if</span> <span class="n">ii</span> <span class="o">==</span> <span class="mi">2</span> <span class="ow">and</span> <span class="n">current_val</span> <span class="o">&lt;=</span> <span class="n">old_val</span> <span class="ow">and</span> <span class="n">current_val</span> <span class="o">&lt;</span> <span class="n">prec</span><span class="p">:</span>
                 <span class="k">raise</span> <span class="ne">RuntimeError</span><span class="p">(</span><span class="s2">"Not converging, maybe ap sign is wrong?"</span><span class="p">)</span>
             <span class="k">if</span> <span class="n">progress_bar</span> <span class="ow">and</span> <span class="n">ii</span> <span class="o">+</span> <span class="mi">1</span> <span class="o">&lt;=</span> <span class="n">prec</span><span class="p">:</span>
                 <span class="n">update_progress</span><span class="p">(</span><span class="nb">float</span><span class="p">(</span><span class="n">current_val</span><span class="p">)</span> <span class="o">/</span> <span class="nb">float</span><span class="p">(</span><span class="n">prec</span><span class="p">),</span> <span class="s2">"f|Up"</span><span class="p">)</span>

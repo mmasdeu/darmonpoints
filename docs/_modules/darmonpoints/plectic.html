@@ -295,7 +295,7 @@
 <span class="kn">from</span><span class="w"> </span><span class="nn">sage.rings.finite_rings.integer_mod_ring</span><span class="w"> </span><span class="kn">import</span> <span class="n">IntegerModRing</span> <span class="k">as</span> <span class="n">Zmod</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">sage.rings.integer_ring</span><span class="w"> </span><span class="kn">import</span> <span class="n">Z</span> <span class="k">as</span> <span class="n">ZZ</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">sage.rings.number_field.number_field</span><span class="w"> </span><span class="kn">import</span> <span class="n">NumberField</span><span class="p">,</span> <span class="n">QuadraticField</span>
-<span class="kn">from</span><span class="w"> </span><span class="nn">sage.rings.padics.factory</span><span class="w"> </span><span class="kn">import</span> <span class="n">Qp</span><span class="p">,</span> <span class="n">Qq</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">sage.rings.padics.factory</span><span class="w"> </span><span class="kn">import</span> <span class="n">Qp</span><span class="p">,</span> <span class="n">Qq</span><span class="p">,</span> <span class="n">Zp</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">sage.rings.polynomial.polynomial_ring_constructor</span><span class="w"> </span><span class="kn">import</span> <span class="n">PolynomialRing</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">sage.rings.rational_field</span><span class="w"> </span><span class="kn">import</span> <span class="n">Q</span> <span class="k">as</span> <span class="n">QQ</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">sage.rings.real_mpfr</span><span class="w"> </span><span class="kn">import</span> <span class="n">RR</span><span class="p">,</span> <span class="n">RealField</span>
@@ -1339,6 +1339,297 @@
         <span class="p">)</span>
     <span class="nb">print</span><span class="p">(</span><span class="n">ans0</span> <span class="o">==</span> <span class="mi">0</span><span class="p">)</span>
     <span class="nb">print</span><span class="p">(</span><span class="n">ans1</span> <span class="o">==</span> <span class="mi">0</span><span class="p">)</span></div>
+
+
+
+<span class="c1"># ---------------------------------------------------------------------------</span>
+<span class="c1"># Plectic points by overconvergent cohomology: the invariant integrand</span>
+<span class="c1"># ---------------------------------------------------------------------------</span>
+<span class="c1">#</span>
+<span class="c1"># Let Phi be the overconvergent lift of kappa_A to two-variable distributions</span>
+<span class="c1"># (ArithCohBianchi.improve), let u be the cycle and h = u^(p+1). The integral</span>
+<span class="c1"># of X_1 X_2 against the measure c_A(u) is computed from the values Phi(g_e),</span>
+<span class="c1"># g_e = gamma_e^-1 h gamma_e, on the residue polydiscs D_e. Since the</span>
+<span class="c1"># distributions Phi(g_e) are not harmonic, X_1 X_2 is replaced by</span>
+<span class="c1">#</span>
+<span class="c1">#    F = X_1 X_2 - C_2/(2 C_1) X_1^2 - C_1/(2 C_2) X_2^2,    X_i o h = X_i + C_i,</span>
+<span class="c1">#</span>
+<span class="c1"># which differs from X_1 X_2 by functions of one variable and is invariant</span>
+<span class="c1"># under h, so that coboundaries integrate to zero against it.</span>
+
+
+<span class="k">def</span><span class="w"> </span><span class="nf">_over_sqrt_delta</span><span class="p">(</span><span class="n">x</span><span class="p">,</span> <span class="n">sd</span><span class="p">):</span>
+<span class="w">    </span><span class="sa">r</span><span class="sd">"""</span>
+<span class="sd">    Return ``x / sd`` as an element of `\QQ_p`, for ``x`` in `\QQ_{p^2}` with</span>
+<span class="sd">    trace zero and ``sd`` a square root of a non-square of `\QQ_p`.</span>
+
+<span class="sd">    EXAMPLES::</span>
+
+<span class="sd">        sage: from darmonpoints.plectic import _over_sqrt_delta</span>
+<span class="sd">        sage: Cp = Qq(9, 10, names='g')</span>
+<span class="sd">        sage: sd = Cp(-1).sqrt()</span>
+<span class="sd">        sage: _over_sqrt_delta(5 * sd, sd)</span>
+<span class="sd">        2 + 3 + O(3^10)</span>
+<span class="sd">    """</span>
+    <span class="n">s</span> <span class="o">=</span> <span class="n">x</span> <span class="o">/</span> <span class="n">sd</span>
+    <span class="k">return</span> <span class="n">s</span><span class="o">.</span><span class="n">trace</span><span class="p">()</span> <span class="o">/</span> <span class="mi">2</span>
+
+
+<div class="viewcode-block" id="integrand_expansion">
+<a class="viewcode-back" href="../../highlevel.html#darmonpoints.plectic.integrand_expansion">[docs]</a>
+<span class="k">def</span><span class="w"> </span><span class="nf">integrand_expansion</span><span class="p">(</span><span class="n">phi</span><span class="p">,</span> <span class="n">tau</span><span class="p">,</span> <span class="n">sd</span><span class="p">,</span> <span class="n">M</span><span class="p">):</span>
+<span class="w">    </span><span class="sa">r</span><span class="sd">"""</span>
+<span class="sd">    The coefficients `\xi_0, \ldots, \xi_{M-1}` of the expansion</span>
+<span class="sd">    `X(\phi(y)) = \sum \xi_n y^n`, where `X(t) = \log((t - \tau)/(t - \bar\tau))/\sqrt\delta`</span>
+<span class="sd">    and `\phi(y) = (ay + b)/(cy + d)`.</span>
+
+<span class="sd">    INPUT:</span>
+
+<span class="sd">    - ``phi`` -- a `2 \times 2` matrix over `\QQ_p` which maps `\ZZ_p` into a</span>
+<span class="sd">      residue disc not containing the roots of `\tau`.</span>
+<span class="sd">    - ``tau`` -- an element of `\QQ_{p^2}`, not in `\QQ_p`.</span>
+<span class="sd">    - ``sd`` -- the square root of `\delta` in `\QQ_{p^2}` used to define `X`.</span>
+<span class="sd">    - ``M`` -- the number of coefficients.</span>
+
+<span class="sd">    With `\kappa = (a - \tau c)/(b - \tau d)` one has</span>
+<span class="sd">    `\xi_0 = \log((b - \tau d)/(b - \bar\tau d))/\sqrt\delta` and</span>
+<span class="sd">    `\xi_n = (-1)^{n+1}(\kappa^n - \bar\kappa^n)/(n\sqrt\delta)`. If</span>
+<span class="sd">    `|\kappa| = 1/p` then `v_p(\xi_n) \ge n - v_p(n)`.</span>
+
+<span class="sd">    EXAMPLES::</span>
+
+<span class="sd">        sage: from darmonpoints.plectic import integrand_expansion</span>
+<span class="sd">        sage: Cp = Qq(9, 20, names='g')</span>
+<span class="sd">        sage: sd = Cp(-1).sqrt()</span>
+<span class="sd">        sage: tau = sd</span>
+<span class="sd">        sage: phi = matrix(Qp(3, 20), 2, 2, [0, 1, 3, 0])   # y -&gt; 1/(3y)</span>
+<span class="sd">        sage: xi = integrand_expansion(phi, tau, sd, 6)</span>
+<span class="sd">        sage: [x.valuation() for x in xi]    # random</span>
+<span class="sd">        [...]</span>
+<span class="sd">    """</span>
+    <span class="n">a</span><span class="p">,</span> <span class="n">b</span><span class="p">,</span> <span class="n">c</span><span class="p">,</span> <span class="n">d</span> <span class="o">=</span> <span class="p">[</span><span class="n">tau</span><span class="o">.</span><span class="n">parent</span><span class="p">()(</span><span class="n">o</span><span class="p">)</span> <span class="k">for</span> <span class="n">o</span> <span class="ow">in</span> <span class="n">phi</span><span class="o">.</span><span class="n">list</span><span class="p">()]</span>
+    <span class="n">conj</span> <span class="o">=</span> <span class="k">lambda</span> <span class="n">z</span><span class="p">:</span> <span class="n">z</span><span class="o">.</span><span class="n">trace</span><span class="p">()</span> <span class="o">-</span> <span class="n">z</span>
+    <span class="n">taubar</span> <span class="o">=</span> <span class="n">conj</span><span class="p">(</span><span class="n">tau</span><span class="p">)</span>
+    <span class="n">u</span> <span class="o">=</span> <span class="n">b</span> <span class="o">-</span> <span class="n">tau</span> <span class="o">*</span> <span class="n">d</span>
+    <span class="n">kappa</span> <span class="o">=</span> <span class="p">(</span><span class="n">a</span> <span class="o">-</span> <span class="n">tau</span> <span class="o">*</span> <span class="n">c</span><span class="p">)</span> <span class="o">/</span> <span class="n">u</span>
+    <span class="k">if</span> <span class="n">kappa</span><span class="o">.</span><span class="n">valuation</span><span class="p">()</span> <span class="o">&lt;</span> <span class="mi">1</span><span class="p">:</span>
+        <span class="k">raise</span> <span class="ne">ValueError</span><span class="p">(</span><span class="s2">"phi does not map Z_p into a disc avoiding tau"</span><span class="p">)</span>
+    <span class="n">xi</span> <span class="o">=</span> <span class="p">[</span><span class="n">_over_sqrt_delta</span><span class="p">((</span><span class="n">u</span> <span class="o">/</span> <span class="p">(</span><span class="n">b</span> <span class="o">-</span> <span class="n">taubar</span> <span class="o">*</span> <span class="n">d</span><span class="p">))</span><span class="o">.</span><span class="n">log</span><span class="p">(</span><span class="n">p_branch</span><span class="o">=</span><span class="mi">0</span><span class="p">),</span> <span class="n">sd</span><span class="p">)]</span>
+    <span class="n">kn</span> <span class="o">=</span> <span class="n">kappa</span><span class="o">.</span><span class="n">parent</span><span class="p">()(</span><span class="mi">1</span><span class="p">)</span>
+    <span class="k">for</span> <span class="n">n</span> <span class="ow">in</span> <span class="nb">range</span><span class="p">(</span><span class="mi">1</span><span class="p">,</span> <span class="n">M</span><span class="p">):</span>
+        <span class="n">kn</span> <span class="o">=</span> <span class="n">kn</span> <span class="o">*</span> <span class="n">kappa</span>
+        <span class="n">x</span> <span class="o">=</span> <span class="n">_over_sqrt_delta</span><span class="p">(</span><span class="n">kn</span> <span class="o">-</span> <span class="n">conj</span><span class="p">(</span><span class="n">kn</span><span class="p">),</span> <span class="n">sd</span><span class="p">)</span> <span class="o">/</span> <span class="n">n</span>
+        <span class="n">xi</span><span class="o">.</span><span class="n">append</span><span class="p">(</span><span class="n">x</span> <span class="k">if</span> <span class="n">n</span> <span class="o">%</span> <span class="mi">2</span> <span class="o">==</span> <span class="mi">1</span> <span class="k">else</span> <span class="o">-</span><span class="n">x</span><span class="p">)</span>
+    <span class="k">return</span> <span class="n">xi</span></div>
+
+
+
+<div class="viewcode-block" id="invariant_integrand_coefficients">
+<a class="viewcode-back" href="../../highlevel.html#darmonpoints.plectic.invariant_integrand_coefficients">[docs]</a>
+<span class="k">def</span><span class="w"> </span><span class="nf">invariant_integrand_coefficients</span><span class="p">(</span><span class="n">xi1</span><span class="p">,</span> <span class="n">xi2</span><span class="p">,</span> <span class="n">C1</span><span class="p">,</span> <span class="n">C2</span><span class="p">,</span> <span class="n">M</span><span class="p">):</span>
+<span class="w">    </span><span class="sa">r</span><span class="sd">"""</span>
+<span class="sd">    The coefficients ``f[j][k]``, ``j + k &lt; M``, of</span>
+<span class="sd">    `F(\phi_e(y_1, y_2))`, where `F = X_1 X_2 - C_2/(2C_1) X_1^2 - C_1/(2C_2) X_2^2`</span>
+<span class="sd">    and ``xi1``, ``xi2`` are the expansions of `X_1` and `X_2`.</span>
+
+<span class="sd">    EXAMPLES::</span>
+
+<span class="sd">        sage: from darmonpoints.plectic import invariant_integrand_coefficients</span>
+<span class="sd">        sage: f = invariant_integrand_coefficients([1, 2, 3], [1, 1, 1], 1, 1, 3)</span>
+<span class="sd">        sage: f[1][1], f[0][0], f[2][0]</span>
+<span class="sd">        (2, 0, -2)</span>
+<span class="sd">    """</span>
+
+    <span class="k">def</span><span class="w"> </span><span class="nf">square</span><span class="p">(</span><span class="n">xi</span><span class="p">):</span>
+        <span class="k">return</span> <span class="p">[</span><span class="nb">sum</span><span class="p">(</span><span class="n">xi</span><span class="p">[</span><span class="n">a</span><span class="p">]</span> <span class="o">*</span> <span class="n">xi</span><span class="p">[</span><span class="n">n</span> <span class="o">-</span> <span class="n">a</span><span class="p">]</span> <span class="k">for</span> <span class="n">a</span> <span class="ow">in</span> <span class="nb">range</span><span class="p">(</span><span class="n">n</span> <span class="o">+</span> <span class="mi">1</span><span class="p">))</span> <span class="k">for</span> <span class="n">n</span> <span class="ow">in</span> <span class="nb">range</span><span class="p">(</span><span class="n">M</span><span class="p">)]</span>
+
+    <span class="n">s1</span><span class="p">,</span> <span class="n">s2</span> <span class="o">=</span> <span class="n">square</span><span class="p">(</span><span class="n">xi1</span><span class="p">),</span> <span class="n">square</span><span class="p">(</span><span class="n">xi2</span><span class="p">)</span>
+    <span class="n">r1</span> <span class="o">=</span> <span class="n">C2</span> <span class="o">/</span> <span class="p">(</span><span class="mi">2</span> <span class="o">*</span> <span class="n">C1</span><span class="p">)</span>
+    <span class="n">r2</span> <span class="o">=</span> <span class="n">C1</span> <span class="o">/</span> <span class="p">(</span><span class="mi">2</span> <span class="o">*</span> <span class="n">C2</span><span class="p">)</span>
+    <span class="n">f</span> <span class="o">=</span> <span class="p">[[</span><span class="mi">0</span><span class="p">]</span> <span class="o">*</span> <span class="n">M</span> <span class="k">for</span> <span class="n">_</span> <span class="ow">in</span> <span class="nb">range</span><span class="p">(</span><span class="n">M</span><span class="p">)]</span>
+    <span class="k">for</span> <span class="n">j</span> <span class="ow">in</span> <span class="nb">range</span><span class="p">(</span><span class="n">M</span><span class="p">):</span>
+        <span class="k">for</span> <span class="n">k</span> <span class="ow">in</span> <span class="nb">range</span><span class="p">(</span><span class="n">M</span> <span class="o">-</span> <span class="n">j</span><span class="p">):</span>
+            <span class="n">v</span> <span class="o">=</span> <span class="n">xi1</span><span class="p">[</span><span class="n">j</span><span class="p">]</span> <span class="o">*</span> <span class="n">xi2</span><span class="p">[</span><span class="n">k</span><span class="p">]</span>
+            <span class="k">if</span> <span class="n">k</span> <span class="o">==</span> <span class="mi">0</span><span class="p">:</span>
+                <span class="n">v</span> <span class="o">-=</span> <span class="n">r1</span> <span class="o">*</span> <span class="n">s1</span><span class="p">[</span><span class="n">j</span><span class="p">]</span>
+            <span class="k">if</span> <span class="n">j</span> <span class="o">==</span> <span class="mi">0</span><span class="p">:</span>
+                <span class="n">v</span> <span class="o">-=</span> <span class="n">r2</span> <span class="o">*</span> <span class="n">s2</span><span class="p">[</span><span class="n">k</span><span class="p">]</span>
+            <span class="n">f</span><span class="p">[</span><span class="n">j</span><span class="p">][</span><span class="n">k</span><span class="p">]</span> <span class="o">=</span> <span class="n">v</span>
+    <span class="k">return</span> <span class="n">f</span></div>
+
+
+
+<div class="viewcode-block" id="pair_with_moments">
+<a class="viewcode-back" href="../../highlevel.html#darmonpoints.plectic.pair_with_moments">[docs]</a>
+<span class="k">def</span><span class="w"> </span><span class="nf">pair_with_moments</span><span class="p">(</span><span class="n">mu</span><span class="p">,</span> <span class="n">f</span><span class="p">,</span> <span class="n">M</span><span class="p">,</span> <span class="n">sign</span><span class="o">=</span><span class="mi">1</span><span class="p">):</span>
+<span class="w">    </span><span class="sa">r</span><span class="sd">"""</span>
+<span class="sd">    The value `\sum_{j + k &lt; M} f_{jk} \, m_{jk}(\mu)` of the distribution</span>
+<span class="sd">    ``mu`` (a ``BianchiDistributionElement``) at the function with</span>
+<span class="sd">    coefficients ``f[j][k]``, as an element of `\QQ_p`.</span>
+
+<span class="sd">    The moments of ``mu`` are the integrals of `x^j y^k`. If the variables of</span>
+<span class="sd">    ``f`` are the negatives of those of ``mu``, pass ``sign=-1``: the moment</span>
+<span class="sd">    `m_{jk}` is then multiplied by `(-1)^{j+k}`.</span>
+<span class="sd">    """</span>
+    <span class="n">K</span> <span class="o">=</span> <span class="n">f</span><span class="p">[</span><span class="mi">0</span><span class="p">][</span><span class="mi">0</span><span class="p">]</span><span class="o">.</span><span class="n">parent</span><span class="p">()</span> <span class="k">if</span> <span class="nb">hasattr</span><span class="p">(</span><span class="n">f</span><span class="p">[</span><span class="mi">0</span><span class="p">][</span><span class="mi">0</span><span class="p">],</span> <span class="s2">"parent"</span><span class="p">)</span> <span class="k">else</span> <span class="n">QQ</span>
+    <span class="n">ans</span> <span class="o">=</span> <span class="n">K</span><span class="p">(</span><span class="mi">0</span><span class="p">)</span>
+    <span class="k">for</span> <span class="n">j</span> <span class="ow">in</span> <span class="nb">range</span><span class="p">(</span><span class="n">M</span><span class="p">):</span>
+        <span class="k">for</span> <span class="n">k</span> <span class="ow">in</span> <span class="nb">range</span><span class="p">(</span><span class="n">M</span> <span class="o">-</span> <span class="n">j</span><span class="p">):</span>
+            <span class="n">ans</span> <span class="o">+=</span> <span class="n">f</span><span class="p">[</span><span class="n">j</span><span class="p">][</span><span class="n">k</span><span class="p">]</span> <span class="o">*</span> <span class="p">(</span><span class="n">sign</span> <span class="o">**</span> <span class="p">(</span><span class="n">j</span> <span class="o">+</span> <span class="n">k</span><span class="p">))</span> <span class="o">*</span> <span class="n">mu</span><span class="o">.</span><span class="n">moment</span><span class="p">((</span><span class="n">j</span><span class="p">,</span> <span class="n">k</span><span class="p">))</span>
+    <span class="k">return</span> <span class="n">ans</span></div>
+
+
+
+<div class="viewcode-block" id="invariant_integral">
+<a class="viewcode-back" href="../../highlevel.html#darmonpoints.plectic.invariant_integral">[docs]</a>
+<span class="k">def</span><span class="w"> </span><span class="nf">invariant_integral</span><span class="p">(</span><span class="n">terms</span><span class="p">,</span> <span class="n">taus</span><span class="p">,</span> <span class="n">C</span><span class="p">,</span> <span class="n">sd</span><span class="p">,</span> <span class="n">M</span><span class="p">,</span> <span class="n">sign</span><span class="o">=</span><span class="mi">1</span><span class="p">):</span>
+<span class="w">    </span><span class="sa">r</span><span class="sd">"""</span>
+<span class="sd">    The sum over the polydiscs `D_e` of the integrals of the invariant</span>
+<span class="sd">    integrand `F` against the distributions `\Phi(g_e)`.</span>
+
+<span class="sd">    INPUT:</span>
+
+<span class="sd">    - ``terms`` -- a list of triples ``(phi0, phi1, mu)``, where ``phi_i`` is</span>
+<span class="sd">      the `2 \times 2` matrix over `\QQ_p` of the map `\varphi_{e,i}`</span>
+<span class="sd">      from `\ZZ_p` onto the residue disc `D_{e_i}` and ``mu`` is the</span>
+<span class="sd">      distribution `\Phi(g_e)`.</span>
+<span class="sd">    - ``taus`` -- the fixed points `\tau_0, \tau_1` of the cycle in `\QQ_{p^2}`.</span>
+<span class="sd">    - ``C`` -- the translations `C_0, C_1`, with `X_i\circ h = X_i + C_i`.</span>
+<span class="sd">    - ``sd`` -- the square root of `\delta`.</span>
+<span class="sd">    - ``M`` -- the number of moments used.</span>
+<span class="sd">    - ``sign`` -- see :func:`pair_with_moments`.</span>
+<span class="sd">    """</span>
+    <span class="n">ans</span> <span class="o">=</span> <span class="mi">0</span>
+    <span class="k">for</span> <span class="n">phi0</span><span class="p">,</span> <span class="n">phi1</span><span class="p">,</span> <span class="n">mu</span> <span class="ow">in</span> <span class="n">terms</span><span class="p">:</span>
+        <span class="n">xi1</span> <span class="o">=</span> <span class="n">integrand_expansion</span><span class="p">(</span><span class="n">phi0</span><span class="p">,</span> <span class="n">taus</span><span class="p">[</span><span class="mi">0</span><span class="p">],</span> <span class="n">sd</span><span class="p">,</span> <span class="n">M</span><span class="p">)</span>
+        <span class="n">xi2</span> <span class="o">=</span> <span class="n">integrand_expansion</span><span class="p">(</span><span class="n">phi1</span><span class="p">,</span> <span class="n">taus</span><span class="p">[</span><span class="mi">1</span><span class="p">],</span> <span class="n">sd</span><span class="p">,</span> <span class="n">M</span><span class="p">)</span>
+        <span class="n">f</span> <span class="o">=</span> <span class="n">invariant_integrand_coefficients</span><span class="p">(</span><span class="n">xi1</span><span class="p">,</span> <span class="n">xi2</span><span class="p">,</span> <span class="n">C</span><span class="p">[</span><span class="mi">0</span><span class="p">],</span> <span class="n">C</span><span class="p">[</span><span class="mi">1</span><span class="p">],</span> <span class="n">M</span><span class="p">)</span>
+        <span class="n">ans</span> <span class="o">+=</span> <span class="n">pair_with_moments</span><span class="p">(</span><span class="n">mu</span><span class="p">,</span> <span class="n">f</span><span class="p">,</span> <span class="n">M</span><span class="p">,</span> <span class="n">sign</span><span class="o">=</span><span class="n">sign</span><span class="p">)</span>
+    <span class="k">return</span> <span class="n">ans</span></div>
+
+
+
+<span class="k">def</span><span class="w"> </span><span class="nf">_X_value</span><span class="p">(</span><span class="n">t</span><span class="p">,</span> <span class="n">tau</span><span class="p">,</span> <span class="n">sd</span><span class="p">):</span>
+<span class="w">    </span><span class="sa">r</span><span class="sd">"""</span>
+<span class="sd">    `X(t) = \log((t - \tau)/(t - \bar\tau))/\sqrt\delta` as an element of `\QQ_p`.</span>
+<span class="sd">    """</span>
+    <span class="n">taubar</span> <span class="o">=</span> <span class="n">tau</span><span class="o">.</span><span class="n">trace</span><span class="p">()</span> <span class="o">-</span> <span class="n">tau</span>
+    <span class="n">t</span> <span class="o">=</span> <span class="n">tau</span><span class="o">.</span><span class="n">parent</span><span class="p">()(</span><span class="n">t</span><span class="p">)</span>
+    <span class="k">return</span> <span class="n">_over_sqrt_delta</span><span class="p">(((</span><span class="n">t</span> <span class="o">-</span> <span class="n">tau</span><span class="p">)</span> <span class="o">/</span> <span class="p">(</span><span class="n">t</span> <span class="o">-</span> <span class="n">taubar</span><span class="p">))</span><span class="o">.</span><span class="n">log</span><span class="p">(</span><span class="n">p_branch</span><span class="o">=</span><span class="mi">0</span><span class="p">),</span> <span class="n">sd</span><span class="p">)</span>
+
+
+<div class="viewcode-block" id="plectic_integral">
+<a class="viewcode-back" href="../../highlevel.html#darmonpoints.plectic.plectic_integral">[docs]</a>
+<span class="k">def</span><span class="w"> </span><span class="nf">plectic_integral</span><span class="p">(</span><span class="n">G</span><span class="p">,</span> <span class="n">Phi</span><span class="p">,</span> <span class="n">gamma</span><span class="p">,</span> <span class="n">prec</span><span class="o">=</span><span class="mi">40</span><span class="p">,</span> <span class="n">M</span><span class="o">=</span><span class="kc">None</span><span class="p">,</span> <span class="n">sd</span><span class="o">=</span><span class="kc">None</span><span class="p">,</span> <span class="n">return_terms</span><span class="o">=</span><span class="kc">False</span><span class="p">):</span>
+<span class="w">    </span><span class="sa">r</span><span class="sd">"""</span>
+<span class="sd">    The integral `\int X_1 X_2 \, d\mu_{c_A(h)}`, `h = \gamma^{p+1}`, computed</span>
+<span class="sd">    from the overconvergent lift ``Phi`` with the invariant integrand.</span>
+
+<span class="sd">    INPUT:</span>
+
+<span class="sd">    - ``G`` -- a ``PlecticGroup``.</span>
+<span class="sd">    - ``Phi`` -- the lift of the cohomology class to ``BianchiDistributions``</span>
+<span class="sd">      (see ``get_overconvergent_class_plectic``).</span>
+<span class="sd">    - ``gamma`` -- the quaternion giving the cycle, as returned by ``get_cycle``.</span>
+<span class="sd">    - ``prec`` -- the working `p`-adic precision.</span>
+<span class="sd">    - ``M`` -- the number of moments to use (default: the precision of ``Phi``).</span>
+<span class="sd">    - ``sd`` -- the square root of `\delta` used to define `X_i`; by default</span>
+<span class="sd">      a square root of `-1` if `-1` is not a square modulo `p`.</span>
+
+<span class="sd">    The conventions are the following, and they were fixed by testing that the</span>
+<span class="sd">    integral of `C_2 X_1 - C_1 X_2` against ``Phi`` vanishes. The elements of</span>
+<span class="sd">    ``get_covering`` fix the polydiscs around the other vertex of the base</span>
+<span class="sd">    edge, so the cycle and its fixed points are first conjugated by `w_p`, as</span>
+<span class="sd">    in ``do_twist``. For each polydisc `D_e` let `\gamma_e` be the covering</span>
+<span class="sd">    element, mapping the base disc `\ZZ_p^2` to `D_e`; then `g_e = \gamma_e^{-1} h \gamma_e`</span>
+<span class="sd">    is in `\Gamma_S`, and the integral is the sum of the integrals of `F` against</span>
+<span class="sd">    ``Phi(g_e)``. The variables of the distributions are the negatives of the</span>
+<span class="sd">    ones of the integrand (they come from the action of</span>
+<span class="sd">    ``BianchiDistributions``), hence ``sign=-1``.</span>
+<span class="sd">    """</span>
+    <span class="n">p</span> <span class="o">=</span> <span class="n">ZZ</span><span class="p">(</span><span class="n">G</span><span class="o">.</span><span class="n">p</span><span class="p">)</span>
+    <span class="n">K</span> <span class="o">=</span> <span class="n">Qq</span><span class="p">(</span><span class="n">p</span><span class="o">**</span><span class="mi">2</span><span class="p">,</span> <span class="n">prec</span><span class="p">,</span> <span class="n">names</span><span class="o">=</span><span class="s2">"g"</span><span class="p">)</span>
+    <span class="k">if</span> <span class="n">sd</span> <span class="ow">is</span> <span class="kc">None</span><span class="p">:</span>
+        <span class="n">sd</span> <span class="o">=</span> <span class="n">our_sqrt</span><span class="p">(</span><span class="n">K</span><span class="p">(</span><span class="o">-</span><span class="mi">1</span><span class="p">))</span> <span class="k">if</span> <span class="n">p</span> <span class="o">%</span> <span class="mi">4</span> <span class="o">==</span> <span class="mi">3</span> <span class="k">else</span> <span class="mi">2</span> <span class="o">*</span> <span class="n">K</span><span class="o">.</span><span class="n">gen</span><span class="p">()</span> <span class="o">-</span> <span class="n">K</span><span class="o">.</span><span class="n">gen</span><span class="p">()</span><span class="o">.</span><span class="n">trace</span><span class="p">()</span>
+    <span class="n">Kp</span> <span class="o">=</span> <span class="n">Qp</span><span class="p">(</span><span class="n">p</span><span class="p">,</span> <span class="n">prec</span><span class="p">)</span>
+    <span class="k">if</span> <span class="n">M</span> <span class="ow">is</span> <span class="kc">None</span><span class="p">:</span>
+        <span class="n">M</span> <span class="o">=</span> <span class="n">Phi</span><span class="o">.</span><span class="n">parent</span><span class="p">()</span><span class="o">.</span><span class="n">coefficient_module</span><span class="p">()</span><span class="o">.</span><span class="n">depth</span><span class="p">()</span>
+    <span class="n">_</span><span class="p">,</span> <span class="n">tau0</span><span class="p">,</span> <span class="n">tau1</span> <span class="o">=</span> <span class="n">get_cycle_from_quaternion</span><span class="p">(</span><span class="n">G</span><span class="p">,</span> <span class="n">gamma</span><span class="p">,</span> <span class="n">prec</span><span class="p">)</span>
+    <span class="n">taus</span> <span class="o">=</span> <span class="p">[</span><span class="n">K</span><span class="p">(</span><span class="n">tau0</span><span class="p">),</span> <span class="n">K</span><span class="p">(</span><span class="n">tau1</span><span class="p">)]</span>
+    <span class="n">emb</span> <span class="o">=</span> <span class="n">G</span><span class="o">.</span><span class="n">embeddings</span><span class="p">()</span>
+    <span class="n">wp</span> <span class="o">=</span> <span class="n">G</span><span class="o">.</span><span class="n">GG</span><span class="p">[</span><span class="mi">0</span><span class="p">]</span><span class="o">.</span><span class="n">wp</span><span class="p">()</span> <span class="o">*</span> <span class="n">G</span><span class="o">.</span><span class="n">GG</span><span class="p">[</span><span class="mi">1</span><span class="p">]</span><span class="o">.</span><span class="n">wp</span><span class="p">()</span>
+    <span class="n">gamma</span> <span class="o">=</span> <span class="n">wp</span> <span class="o">*</span> <span class="n">gamma</span> <span class="o">*</span> <span class="n">wp</span><span class="o">**-</span><span class="mi">1</span>
+    <span class="k">for</span> <span class="n">i</span> <span class="ow">in</span> <span class="nb">range</span><span class="p">(</span><span class="mi">2</span><span class="p">):</span>
+        <span class="n">a</span><span class="p">,</span> <span class="n">b</span><span class="p">,</span> <span class="n">c</span><span class="p">,</span> <span class="n">d</span> <span class="o">=</span> <span class="p">[</span><span class="n">K</span><span class="p">(</span><span class="n">o</span><span class="p">)</span> <span class="k">for</span> <span class="n">o</span> <span class="ow">in</span> <span class="n">emb</span><span class="p">[</span><span class="n">i</span><span class="p">](</span><span class="n">wp</span><span class="p">,</span> <span class="n">prec</span><span class="p">)</span><span class="o">.</span><span class="n">list</span><span class="p">()]</span>
+        <span class="n">taus</span><span class="p">[</span><span class="n">i</span><span class="p">]</span> <span class="o">=</span> <span class="p">(</span><span class="n">a</span> <span class="o">*</span> <span class="n">taus</span><span class="p">[</span><span class="n">i</span><span class="p">]</span> <span class="o">+</span> <span class="n">b</span><span class="p">)</span> <span class="o">/</span> <span class="p">(</span><span class="n">c</span> <span class="o">*</span> <span class="n">taus</span><span class="p">[</span><span class="n">i</span><span class="p">]</span> <span class="o">+</span> <span class="n">d</span><span class="p">)</span>
+    <span class="n">h</span> <span class="o">=</span> <span class="n">gamma</span> <span class="o">**</span> <span class="p">(</span><span class="n">p</span> <span class="o">+</span> <span class="mi">1</span><span class="p">)</span>
+    <span class="n">C</span> <span class="o">=</span> <span class="p">[]</span>
+    <span class="k">for</span> <span class="n">i</span> <span class="ow">in</span> <span class="nb">range</span><span class="p">(</span><span class="mi">2</span><span class="p">):</span>
+        <span class="n">a</span><span class="p">,</span> <span class="n">b</span><span class="p">,</span> <span class="n">c</span><span class="p">,</span> <span class="n">d</span> <span class="o">=</span> <span class="n">emb</span><span class="p">[</span><span class="n">i</span><span class="p">](</span><span class="n">h</span><span class="p">,</span> <span class="n">prec</span><span class="p">)</span><span class="o">.</span><span class="n">list</span><span class="p">()</span>
+        <span class="n">t0</span> <span class="o">=</span> <span class="n">Kp</span><span class="p">(</span><span class="mi">0</span><span class="p">)</span>
+        <span class="n">C</span><span class="o">.</span><span class="n">append</span><span class="p">(</span>
+            <span class="n">_X_value</span><span class="p">((</span><span class="n">a</span> <span class="o">*</span> <span class="n">t0</span> <span class="o">+</span> <span class="n">b</span><span class="p">)</span> <span class="o">/</span> <span class="p">(</span><span class="n">c</span> <span class="o">*</span> <span class="n">t0</span> <span class="o">+</span> <span class="n">d</span><span class="p">),</span> <span class="n">taus</span><span class="p">[</span><span class="n">i</span><span class="p">],</span> <span class="n">sd</span><span class="p">)</span>
+            <span class="o">-</span> <span class="n">_X_value</span><span class="p">(</span><span class="n">t0</span><span class="p">,</span> <span class="n">taus</span><span class="p">[</span><span class="n">i</span><span class="p">],</span> <span class="n">sd</span><span class="p">)</span>
+        <span class="p">)</span>
+    <span class="n">terms</span> <span class="o">=</span> <span class="p">[]</span>
+    <span class="n">cov0</span> <span class="o">=</span> <span class="p">[</span><span class="n">he</span> <span class="k">for</span> <span class="n">_</span><span class="p">,</span> <span class="n">he</span> <span class="ow">in</span> <span class="n">G</span><span class="o">.</span><span class="n">GG</span><span class="p">[</span><span class="mi">0</span><span class="p">]</span><span class="o">.</span><span class="n">get_covering</span><span class="p">(</span><span class="mi">1</span><span class="p">)]</span>
+    <span class="n">cov1</span> <span class="o">=</span> <span class="p">[</span><span class="n">he</span> <span class="k">for</span> <span class="n">_</span><span class="p">,</span> <span class="n">he</span> <span class="ow">in</span> <span class="n">G</span><span class="o">.</span><span class="n">GG</span><span class="p">[</span><span class="mi">1</span><span class="p">]</span><span class="o">.</span><span class="n">get_covering</span><span class="p">(</span><span class="mi">1</span><span class="p">)]</span>
+    <span class="k">for</span> <span class="n">he0</span><span class="p">,</span> <span class="n">he1</span> <span class="ow">in</span> <span class="n">product</span><span class="p">(</span><span class="n">cov0</span><span class="p">,</span> <span class="n">cov1</span><span class="p">):</span>
+        <span class="n">gamma_e</span> <span class="o">=</span> <span class="p">(</span><span class="n">he0</span> <span class="o">*</span> <span class="n">he1</span><span class="p">)</span> <span class="o">**</span> <span class="o">-</span><span class="mi">1</span>
+        <span class="n">mu</span> <span class="o">=</span> <span class="n">Phi</span><span class="o">.</span><span class="n">evaluate</span><span class="p">(</span><span class="n">gamma_e</span><span class="o">**-</span><span class="mi">1</span> <span class="o">*</span> <span class="n">h</span> <span class="o">*</span> <span class="n">gamma_e</span><span class="p">,</span> <span class="n">check</span><span class="o">=</span><span class="kc">False</span><span class="p">)</span>
+        <span class="n">phis</span> <span class="o">=</span> <span class="p">[</span><span class="n">Matrix</span><span class="p">(</span><span class="n">Kp</span><span class="p">,</span> <span class="mi">2</span><span class="p">,</span> <span class="mi">2</span><span class="p">,</span> <span class="n">emb</span><span class="p">[</span><span class="n">i</span><span class="p">](</span><span class="n">gamma_e</span><span class="p">,</span> <span class="n">prec</span><span class="p">)</span><span class="o">.</span><span class="n">list</span><span class="p">())</span> <span class="k">for</span> <span class="n">i</span> <span class="ow">in</span> <span class="nb">range</span><span class="p">(</span><span class="mi">2</span><span class="p">)]</span>
+        <span class="n">terms</span><span class="o">.</span><span class="n">append</span><span class="p">((</span><span class="n">phis</span><span class="p">[</span><span class="mi">0</span><span class="p">],</span> <span class="n">phis</span><span class="p">[</span><span class="mi">1</span><span class="p">],</span> <span class="n">mu</span><span class="p">))</span>
+    <span class="k">if</span> <span class="n">return_terms</span><span class="p">:</span>
+        <span class="k">return</span> <span class="n">terms</span><span class="p">,</span> <span class="n">taus</span><span class="p">,</span> <span class="n">C</span><span class="p">,</span> <span class="n">sd</span>
+    <span class="k">return</span> <span class="n">invariant_integral</span><span class="p">(</span><span class="n">terms</span><span class="p">,</span> <span class="n">taus</span><span class="p">,</span> <span class="n">C</span><span class="p">,</span> <span class="n">sd</span><span class="p">,</span> <span class="n">M</span><span class="p">,</span> <span class="n">sign</span><span class="o">=-</span><span class="mi">1</span><span class="p">)</span></div>
+
+
+
+<div class="viewcode-block" id="get_cycle_from_quaternion">
+<a class="viewcode-back" href="../../highlevel.html#darmonpoints.plectic.get_cycle_from_quaternion">[docs]</a>
+<span class="k">def</span><span class="w"> </span><span class="nf">get_cycle_from_quaternion</span><span class="p">(</span><span class="n">G</span><span class="p">,</span> <span class="n">gammaquatrep</span><span class="p">,</span> <span class="n">prec</span><span class="p">):</span>
+<span class="w">    </span><span class="sa">r</span><span class="sd">"""</span>
+<span class="sd">    The fixed points of the images of ``gammaquatrep`` at the two primes, as in</span>
+<span class="sd">    ``get_cycle``.</span>
+<span class="sd">    """</span>
+    <span class="n">iota0</span> <span class="o">=</span> <span class="n">G</span><span class="o">.</span><span class="n">GG</span><span class="p">[</span><span class="mi">0</span><span class="p">]</span><span class="o">.</span><span class="n">get_embedding</span><span class="p">(</span><span class="n">prec</span><span class="p">)</span>
+    <span class="n">iota1</span> <span class="o">=</span> <span class="n">G</span><span class="o">.</span><span class="n">GG</span><span class="p">[</span><span class="mi">1</span><span class="p">]</span><span class="o">.</span><span class="n">get_embedding</span><span class="p">(</span><span class="n">prec</span><span class="p">)</span>
+    <span class="n">Cp</span> <span class="o">=</span> <span class="n">Qq</span><span class="p">(</span><span class="n">ZZ</span><span class="p">(</span><span class="n">G</span><span class="o">.</span><span class="n">p</span><span class="p">)</span> <span class="o">**</span> <span class="mi">2</span><span class="p">,</span> <span class="n">prec</span><span class="p">,</span> <span class="n">names</span><span class="o">=</span><span class="s2">"g"</span><span class="p">)</span>
+    <span class="n">ans</span> <span class="o">=</span> <span class="p">[]</span>
+    <span class="k">for</span> <span class="n">iota</span> <span class="ow">in</span> <span class="p">(</span><span class="n">iota0</span><span class="p">,</span> <span class="n">iota1</span><span class="p">):</span>
+        <span class="n">a</span><span class="p">,</span> <span class="n">b</span><span class="p">,</span> <span class="n">c</span><span class="p">,</span> <span class="n">d</span> <span class="o">=</span> <span class="n">iota</span><span class="p">(</span><span class="n">gammaquatrep</span><span class="p">)</span><span class="o">.</span><span class="n">list</span><span class="p">()</span>
+        <span class="n">D0</span> <span class="o">=</span> <span class="n">our_sqrt</span><span class="p">(</span><span class="n">Cp</span><span class="p">((</span><span class="n">a</span> <span class="o">+</span> <span class="n">d</span><span class="p">)</span> <span class="o">**</span> <span class="mi">2</span> <span class="o">-</span> <span class="mi">4</span><span class="p">))</span>
+        <span class="n">ans</span><span class="o">.</span><span class="n">append</span><span class="p">((</span><span class="n">Cp</span><span class="p">(</span><span class="n">a</span> <span class="o">-</span> <span class="n">d</span><span class="p">)</span> <span class="o">+</span> <span class="n">D0</span><span class="p">)</span> <span class="o">/</span> <span class="n">Cp</span><span class="p">(</span><span class="mi">2</span> <span class="o">*</span> <span class="n">c</span><span class="p">))</span>
+    <span class="k">return</span> <span class="n">gammaquatrep</span><span class="p">,</span> <span class="n">ans</span><span class="p">[</span><span class="mi">0</span><span class="p">],</span> <span class="n">ans</span><span class="p">[</span><span class="mi">1</span><span class="p">]</span></div>
+
+
+
+<div class="viewcode-block" id="get_overconvergent_class_plectic">
+<a class="viewcode-back" href="../../highlevel.html#darmonpoints.plectic.get_overconvergent_class_plectic">[docs]</a>
+<span class="k">def</span><span class="w"> </span><span class="nf">get_overconvergent_class_plectic</span><span class="p">(</span><span class="n">G</span><span class="p">,</span> <span class="n">phiE</span><span class="p">,</span> <span class="n">prec</span><span class="p">,</span> <span class="n">sign_ap</span><span class="o">=</span><span class="kc">None</span><span class="p">,</span> <span class="n">progress_bar</span><span class="o">=</span><span class="kc">False</span><span class="p">):</span>
+<span class="w">    </span><span class="sa">r</span><span class="sd">"""</span>
+<span class="sd">    The overconvergent lift of the class ``phiE`` to two-variable distributions</span>
+<span class="sd">    with ``prec`` moments, obtained by applying `U_{\mathfrak p_1}U_{\mathfrak p_2}`</span>
+<span class="sd">    repeatedly (``ArithCohBianchi.improve``).</span>
+
+<span class="sd">    INPUT:</span>
+
+<span class="sd">    - ``G`` -- a ``PlecticGroup``.</span>
+<span class="sd">    - ``phiE`` -- a class in ``ArithCoh(G)`` with integral values, which is an</span>
+<span class="sd">      eigenclass for `U_{\mathfrak p_1}U_{\mathfrak p_2}`.</span>
+<span class="sd">    - ``prec`` -- the number of moments (and the `p`-adic precision).</span>
+<span class="sd">    - ``sign_ap`` -- the eigenvalue `\pm 1` of `U_{\mathfrak p_1}U_{\mathfrak p_2}`</span>
+<span class="sd">      on ``phiE``. By default it is read off from the elliptic curve of ``phiE``</span>
+<span class="sd">      if it has one, and otherwise it must be given.</span>
+<span class="sd">    """</span>
+    <span class="kn">from</span><span class="w"> </span><span class="nn">.cohomology_arithmetic</span><span class="w"> </span><span class="kn">import</span> <span class="n">ArithCohBianchi</span>
+
+    <span class="k">if</span> <span class="n">sign_ap</span> <span class="ow">is</span> <span class="kc">None</span><span class="p">:</span>
+        <span class="k">raise</span> <span class="ne">ValueError</span><span class="p">(</span><span class="s2">"sign_ap (the eigenvalue of U_p1 U_p2) must be given"</span><span class="p">)</span>
+    <span class="n">Coh</span> <span class="o">=</span> <span class="n">ArithCohBianchi</span><span class="p">(</span><span class="n">G</span><span class="p">,</span> <span class="n">base</span><span class="o">=</span><span class="n">Zp</span><span class="p">(</span><span class="n">ZZ</span><span class="p">(</span><span class="n">G</span><span class="o">.</span><span class="n">p</span><span class="p">),</span> <span class="n">prec</span><span class="p">))</span>
+    <span class="n">Coh</span><span class="o">.</span><span class="n">P_gen</span> <span class="o">=</span> <span class="n">G</span><span class="o">.</span><span class="n">ideal_p0</span><span class="o">.</span><span class="n">gens_reduced</span><span class="p">()[</span><span class="mi">0</span><span class="p">]</span>
+    <span class="n">Coh</span><span class="o">.</span><span class="n">Pbar_gen</span> <span class="o">=</span> <span class="n">G</span><span class="o">.</span><span class="n">ideal_p1</span><span class="o">.</span><span class="n">gens_reduced</span><span class="p">()[</span><span class="mi">0</span><span class="p">]</span>
+    <span class="k">return</span> <span class="n">Coh</span><span class="o">.</span><span class="n">improve</span><span class="p">(</span><span class="n">Coh</span><span class="p">(</span><span class="n">phiE</span><span class="p">),</span> <span class="n">prec</span><span class="o">=</span><span class="n">prec</span><span class="p">,</span> <span class="n">sign</span><span class="o">=</span><span class="n">sign_ap</span><span class="p">,</span> <span class="n">progress_bar</span><span class="o">=</span><span class="n">progress_bar</span><span class="p">)</span></div>
 
 </pre></div>
         </article>

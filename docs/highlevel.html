@@ -1026,6 +1026,13 @@ T is the new hecke operator.</p>
 <dd></dd></dl>
 
 <dl class="py function">
+<dt class="sig sig-object py" id="darmonpoints.plectic.get_cycle_from_quaternion">
+<span class="sig-prename descclassname"><span class="pre">darmonpoints.plectic.</span></span><span class="sig-name descname"><span class="pre">get_cycle_from_quaternion</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">G</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">gammaquatrep</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">prec</span></span></em><span class="sig-paren">)</span><a class="reference internal" href="_modules/darmonpoints/plectic.html#get_cycle_from_quaternion"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#darmonpoints.plectic.get_cycle_from_quaternion" title="Link to this definition">¶</a></dt>
+<dd><p>The fixed points of the images of <code class="docutils literal notranslate"><span class="pre">gammaquatrep</span></code> at the two primes, as in
+<code class="docutils literal notranslate"><span class="pre">get_cycle</span></code>.</p>
+</dd></dl>
+
+<dl class="py function">
 <dt class="sig sig-object py" id="darmonpoints.plectic.get_edge_list">
 <span class="sig-prename descclassname"><span class="pre">darmonpoints.plectic.</span></span><span class="sig-name descname"><span class="pre">get_edge_list</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">BT</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">center</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">depth</span></span></em><span class="sig-paren">)</span><a class="reference internal" href="_modules/darmonpoints/plectic.html#get_edge_list"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#darmonpoints.plectic.get_edge_list" title="Link to this definition">¶</a></dt>
 <dd></dd></dl>
@@ -1041,9 +1048,92 @@ T is the new hecke operator.</p>
 <dd></dd></dl>
 
 <dl class="py function">
+<dt class="sig sig-object py" id="darmonpoints.plectic.get_overconvergent_class_plectic">
+<span class="sig-prename descclassname"><span class="pre">darmonpoints.plectic.</span></span><span class="sig-name descname"><span class="pre">get_overconvergent_class_plectic</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">G</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">phiE</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">prec</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">sign_ap</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">progress_bar</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">False</span></span></em><span class="sig-paren">)</span><a class="reference internal" href="_modules/darmonpoints/plectic.html#get_overconvergent_class_plectic"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#darmonpoints.plectic.get_overconvergent_class_plectic" title="Link to this definition">¶</a></dt>
+<dd><p>The overconvergent lift of the class <code class="docutils literal notranslate"><span class="pre">phiE</span></code> to two-variable distributions
+with <code class="docutils literal notranslate"><span class="pre">prec</span></code> moments, obtained by applying <cite>U_{mathfrak p_1}U_{mathfrak p_2}</cite>
+repeatedly (<code class="docutils literal notranslate"><span class="pre">ArithCohBianchi.improve</span></code>).</p>
+<p>INPUT:</p>
+<ul class="simple">
+<li><p><code class="docutils literal notranslate"><span class="pre">G</span></code> – a <code class="docutils literal notranslate"><span class="pre">PlecticGroup</span></code>.</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">phiE</span></code> – a class in <code class="docutils literal notranslate"><span class="pre">ArithCoh(G)</span></code> with integral values, which is an
+eigenclass for <cite>U_{mathfrak p_1}U_{mathfrak p_2}</cite>.</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">prec</span></code> – the number of moments (and the <cite>p</cite>-adic precision).</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">sign_ap</span></code> – the eigenvalue <cite>pm 1</cite> of <cite>U_{mathfrak p_1}U_{mathfrak p_2}</cite>
+on <code class="docutils literal notranslate"><span class="pre">phiE</span></code>. By default it is read off from the elliptic curve of <code class="docutils literal notranslate"><span class="pre">phiE</span></code>
+if it has one, and otherwise it must be given.</p></li>
+</ul>
+</dd></dl>
+
+<dl class="py function">
 <dt class="sig sig-object py" id="darmonpoints.plectic.get_vertex_list">
 <span class="sig-prename descclassname"><span class="pre">darmonpoints.plectic.</span></span><span class="sig-name descname"><span class="pre">get_vertex_list</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">BT</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">center</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">depth</span></span></em><span class="sig-paren">)</span><a class="reference internal" href="_modules/darmonpoints/plectic.html#get_vertex_list"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#darmonpoints.plectic.get_vertex_list" title="Link to this definition">¶</a></dt>
 <dd></dd></dl>
+
+<dl class="py function">
+<dt class="sig sig-object py" id="darmonpoints.plectic.integrand_expansion">
+<span class="sig-prename descclassname"><span class="pre">darmonpoints.plectic.</span></span><span class="sig-name descname"><span class="pre">integrand_expansion</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">phi</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">tau</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">sd</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">M</span></span></em><span class="sig-paren">)</span><a class="reference internal" href="_modules/darmonpoints/plectic.html#integrand_expansion"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#darmonpoints.plectic.integrand_expansion" title="Link to this definition">¶</a></dt>
+<dd><p>The coefficients <cite>xi_0, ldots, xi_{M-1}</cite> of the expansion
+<cite>X(phi(y)) = sum xi_n y^n</cite>, where <cite>X(t) = log((t - tau)/(t - bartau))/sqrtdelta</cite>
+and <cite>phi(y) = (ay + b)/(cy + d)</cite>.</p>
+<p>INPUT:</p>
+<ul class="simple">
+<li><p><code class="docutils literal notranslate"><span class="pre">phi</span></code> – a <cite>2 times 2</cite> matrix over <cite>QQ_p</cite> which maps <cite>ZZ_p</cite> into a
+residue disc not containing the roots of <cite>tau</cite>.</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">tau</span></code> – an element of <cite>QQ_{p^2}</cite>, not in <cite>QQ_p</cite>.</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">sd</span></code> – the square root of <cite>delta</cite> in <cite>QQ_{p^2}</cite> used to define <cite>X</cite>.</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">M</span></code> – the number of coefficients.</p></li>
+</ul>
+<p>With <cite>kappa = (a - tau c)/(b - tau d)</cite> one has
+<cite>xi_0 = log((b - tau d)/(b - bartau d))/sqrtdelta</cite> and
+<cite>xi_n = (-1)^{n+1}(kappa^n - barkappa^n)/(nsqrtdelta)</cite>. If
+<cite>|kappa| = 1/p</cite> then <cite>v_p(xi_n) ge n - v_p(n)</cite>.</p>
+<p>EXAMPLES:</p>
+<div class="highlight-default notranslate"><div class="highlight"><pre><span></span><span class="n">sage</span><span class="p">:</span> <span class="kn">from</span><span class="w"> </span><span class="nn">darmonpoints.plectic</span><span class="w"> </span><span class="kn">import</span> <span class="n">integrand_expansion</span>
+<span class="n">sage</span><span class="p">:</span> <span class="n">Cp</span> <span class="o">=</span> <span class="n">Qq</span><span class="p">(</span><span class="mi">9</span><span class="p">,</span> <span class="mi">20</span><span class="p">,</span> <span class="n">names</span><span class="o">=</span><span class="s1">'g'</span><span class="p">)</span>
+<span class="n">sage</span><span class="p">:</span> <span class="n">sd</span> <span class="o">=</span> <span class="n">Cp</span><span class="p">(</span><span class="o">-</span><span class="mi">1</span><span class="p">)</span><span class="o">.</span><span class="n">sqrt</span><span class="p">()</span>
+<span class="n">sage</span><span class="p">:</span> <span class="n">tau</span> <span class="o">=</span> <span class="n">sd</span>
+<span class="n">sage</span><span class="p">:</span> <span class="n">phi</span> <span class="o">=</span> <span class="n">matrix</span><span class="p">(</span><span class="n">Qp</span><span class="p">(</span><span class="mi">3</span><span class="p">,</span> <span class="mi">20</span><span class="p">),</span> <span class="mi">2</span><span class="p">,</span> <span class="mi">2</span><span class="p">,</span> <span class="p">[</span><span class="mi">0</span><span class="p">,</span> <span class="mi">1</span><span class="p">,</span> <span class="mi">3</span><span class="p">,</span> <span class="mi">0</span><span class="p">])</span>   <span class="c1"># y -&gt; 1/(3y)</span>
+<span class="n">sage</span><span class="p">:</span> <span class="n">xi</span> <span class="o">=</span> <span class="n">integrand_expansion</span><span class="p">(</span><span class="n">phi</span><span class="p">,</span> <span class="n">tau</span><span class="p">,</span> <span class="n">sd</span><span class="p">,</span> <span class="mi">6</span><span class="p">)</span>
+<span class="n">sage</span><span class="p">:</span> <span class="p">[</span><span class="n">x</span><span class="o">.</span><span class="n">valuation</span><span class="p">()</span> <span class="k">for</span> <span class="n">x</span> <span class="ow">in</span> <span class="n">xi</span><span class="p">]</span>    <span class="c1"># random</span>
+<span class="p">[</span><span class="o">...</span><span class="p">]</span>
+</pre></div>
+</div>
+</dd></dl>
+
+<dl class="py function">
+<dt class="sig sig-object py" id="darmonpoints.plectic.invariant_integral">
+<span class="sig-prename descclassname"><span class="pre">darmonpoints.plectic.</span></span><span class="sig-name descname"><span class="pre">invariant_integral</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">terms</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">taus</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">C</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">sd</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">M</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">sign</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">1</span></span></em><span class="sig-paren">)</span><a class="reference internal" href="_modules/darmonpoints/plectic.html#invariant_integral"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#darmonpoints.plectic.invariant_integral" title="Link to this definition">¶</a></dt>
+<dd><p>The sum over the polydiscs <cite>D_e</cite> of the integrals of the invariant
+integrand <cite>F</cite> against the distributions <cite>Phi(g_e)</cite>.</p>
+<p>INPUT:</p>
+<ul class="simple">
+<li><p><code class="docutils literal notranslate"><span class="pre">terms</span></code> – a list of triples <code class="docutils literal notranslate"><span class="pre">(phi0,</span> <span class="pre">phi1,</span> <span class="pre">mu)</span></code>, where <code class="docutils literal notranslate"><span class="pre">phi_i</span></code> is
+the <cite>2 times 2</cite> matrix over <cite>QQ_p</cite> of the map <cite>varphi_{e,i}</cite>
+from <cite>ZZ_p</cite> onto the residue disc <cite>D_{e_i}</cite> and <code class="docutils literal notranslate"><span class="pre">mu</span></code> is the
+distribution <cite>Phi(g_e)</cite>.</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">taus</span></code> – the fixed points <cite>tau_0, tau_1</cite> of the cycle in <cite>QQ_{p^2}</cite>.</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">C</span></code> – the translations <cite>C_0, C_1</cite>, with <cite>X_icirc h = X_i + C_i</cite>.</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">sd</span></code> – the square root of <cite>delta</cite>.</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">M</span></code> – the number of moments used.</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">sign</span></code> – see <a class="reference internal" href="#darmonpoints.plectic.pair_with_moments" title="darmonpoints.plectic.pair_with_moments"><code class="xref py py-func docutils literal notranslate"><span class="pre">pair_with_moments()</span></code></a>.</p></li>
+</ul>
+</dd></dl>
+
+<dl class="py function">
+<dt class="sig sig-object py" id="darmonpoints.plectic.invariant_integrand_coefficients">
+<span class="sig-prename descclassname"><span class="pre">darmonpoints.plectic.</span></span><span class="sig-name descname"><span class="pre">invariant_integrand_coefficients</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">xi1</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">xi2</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">C1</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">C2</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">M</span></span></em><span class="sig-paren">)</span><a class="reference internal" href="_modules/darmonpoints/plectic.html#invariant_integrand_coefficients"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#darmonpoints.plectic.invariant_integrand_coefficients" title="Link to this definition">¶</a></dt>
+<dd><p>The coefficients <code class="docutils literal notranslate"><span class="pre">f[j][k]</span></code>, <code class="docutils literal notranslate"><span class="pre">j</span> <span class="pre">+</span> <span class="pre">k</span> <span class="pre">&lt;</span> <span class="pre">M</span></code>, of
+<cite>F(phi_e(y_1, y_2))</cite>, where <cite>F = X_1 X_2 - C_2/(2C_1) X_1^2 - C_1/(2C_2) X_2^2</cite>
+and <code class="docutils literal notranslate"><span class="pre">xi1</span></code>, <code class="docutils literal notranslate"><span class="pre">xi2</span></code> are the expansions of <cite>X_1</cite> and <cite>X_2</cite>.</p>
+<p>EXAMPLES:</p>
+<div class="highlight-default notranslate"><div class="highlight"><pre><span></span><span class="n">sage</span><span class="p">:</span> <span class="kn">from</span><span class="w"> </span><span class="nn">darmonpoints.plectic</span><span class="w"> </span><span class="kn">import</span> <span class="n">invariant_integrand_coefficients</span>
+<span class="n">sage</span><span class="p">:</span> <span class="n">f</span> <span class="o">=</span> <span class="n">invariant_integrand_coefficients</span><span class="p">([</span><span class="mi">1</span><span class="p">,</span> <span class="mi">2</span><span class="p">,</span> <span class="mi">3</span><span class="p">],</span> <span class="p">[</span><span class="mi">1</span><span class="p">,</span> <span class="mi">1</span><span class="p">,</span> <span class="mi">1</span><span class="p">],</span> <span class="mi">1</span><span class="p">,</span> <span class="mi">1</span><span class="p">,</span> <span class="mi">3</span><span class="p">)</span>
+<span class="n">sage</span><span class="p">:</span> <span class="n">f</span><span class="p">[</span><span class="mi">1</span><span class="p">][</span><span class="mi">1</span><span class="p">],</span> <span class="n">f</span><span class="p">[</span><span class="mi">0</span><span class="p">][</span><span class="mi">0</span><span class="p">],</span> <span class="n">f</span><span class="p">[</span><span class="mi">2</span><span class="p">][</span><span class="mi">0</span><span class="p">]</span>
+<span class="p">(</span><span class="mi">2</span><span class="p">,</span> <span class="mi">0</span><span class="p">,</span> <span class="o">-</span><span class="mi">2</span><span class="p">)</span>
+</pre></div>
+</div>
+</dd></dl>
 
 <dl class="py function">
 <dt class="sig sig-object py" id="darmonpoints.plectic.lift_to_HC">
@@ -1054,6 +1144,45 @@ T is the new hecke operator.</p>
 <dt class="sig sig-object py" id="darmonpoints.plectic.op_edge_adj">
 <span class="sig-prename descclassname"><span class="pre">darmonpoints.plectic.</span></span><span class="sig-name descname"><span class="pre">op_edge_adj</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">self</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">M</span></span></em><span class="sig-paren">)</span><a class="reference internal" href="_modules/darmonpoints/plectic.html#op_edge_adj"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#darmonpoints.plectic.op_edge_adj" title="Link to this definition">¶</a></dt>
 <dd></dd></dl>
+
+<dl class="py function">
+<dt class="sig sig-object py" id="darmonpoints.plectic.pair_with_moments">
+<span class="sig-prename descclassname"><span class="pre">darmonpoints.plectic.</span></span><span class="sig-name descname"><span class="pre">pair_with_moments</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">mu</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">f</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">M</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">sign</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">1</span></span></em><span class="sig-paren">)</span><a class="reference internal" href="_modules/darmonpoints/plectic.html#pair_with_moments"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#darmonpoints.plectic.pair_with_moments" title="Link to this definition">¶</a></dt>
+<dd><p>The value <cite>sum_{j + k &lt; M} f_{jk} , m_{jk}(mu)</cite> of the distribution
+<code class="docutils literal notranslate"><span class="pre">mu</span></code> (a <code class="docutils literal notranslate"><span class="pre">BianchiDistributionElement</span></code>) at the function with
+coefficients <code class="docutils literal notranslate"><span class="pre">f[j][k]</span></code>, as an element of <cite>QQ_p</cite>.</p>
+<p>The moments of <code class="docutils literal notranslate"><span class="pre">mu</span></code> are the integrals of <cite>x^j y^k</cite>. If the variables of
+<code class="docutils literal notranslate"><span class="pre">f</span></code> are the negatives of those of <code class="docutils literal notranslate"><span class="pre">mu</span></code>, pass <code class="docutils literal notranslate"><span class="pre">sign=-1</span></code>: the moment
+<cite>m_{jk}</cite> is then multiplied by <cite>(-1)^{j+k}</cite>.</p>
+</dd></dl>
+
+<dl class="py function">
+<dt class="sig sig-object py" id="darmonpoints.plectic.plectic_integral">
+<span class="sig-prename descclassname"><span class="pre">darmonpoints.plectic.</span></span><span class="sig-name descname"><span class="pre">plectic_integral</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">G</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">Phi</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">gamma</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">prec</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">40</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">M</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">sd</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">return_terms</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">False</span></span></em><span class="sig-paren">)</span><a class="reference internal" href="_modules/darmonpoints/plectic.html#plectic_integral"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#darmonpoints.plectic.plectic_integral" title="Link to this definition">¶</a></dt>
+<dd><p>The integral <cite>int X_1 X_2 , dmu_{c_A(h)}</cite>, <cite>h = gamma^{p+1}</cite>, computed
+from the overconvergent lift <code class="docutils literal notranslate"><span class="pre">Phi</span></code> with the invariant integrand.</p>
+<p>INPUT:</p>
+<ul class="simple">
+<li><p><code class="docutils literal notranslate"><span class="pre">G</span></code> – a <code class="docutils literal notranslate"><span class="pre">PlecticGroup</span></code>.</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">Phi</span></code> – the lift of the cohomology class to <code class="docutils literal notranslate"><span class="pre">BianchiDistributions</span></code>
+(see <code class="docutils literal notranslate"><span class="pre">get_overconvergent_class_plectic</span></code>).</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">gamma</span></code> – the quaternion giving the cycle, as returned by <code class="docutils literal notranslate"><span class="pre">get_cycle</span></code>.</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">prec</span></code> – the working <cite>p</cite>-adic precision.</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">M</span></code> – the number of moments to use (default: the precision of <code class="docutils literal notranslate"><span class="pre">Phi</span></code>).</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">sd</span></code> – the square root of <cite>delta</cite> used to define <cite>X_i</cite>; by default
+a square root of <cite>-1</cite> if <cite>-1</cite> is not a square modulo <cite>p</cite>.</p></li>
+</ul>
+<p>The conventions are the following, and they were fixed by testing that the
+integral of <cite>C_2 X_1 - C_1 X_2</cite> against <code class="docutils literal notranslate"><span class="pre">Phi</span></code> vanishes. The elements of
+<code class="docutils literal notranslate"><span class="pre">get_covering</span></code> fix the polydiscs around the other vertex of the base
+edge, so the cycle and its fixed points are first conjugated by <cite>w_p</cite>, as
+in <code class="docutils literal notranslate"><span class="pre">do_twist</span></code>. For each polydisc <cite>D_e</cite> let <cite>gamma_e</cite> be the covering
+element, mapping the base disc <cite>ZZ_p^2</cite> to <cite>D_e</cite>; then <cite>g_e = gamma_e^{-1} h gamma_e</cite>
+is in <cite>Gamma_S</cite>, and the integral is the sum of the integrals of <cite>F</cite> against
+<code class="docutils literal notranslate"><span class="pre">Phi(g_e)</span></code>. The variables of the distributions are the negatives of the
+ones of the integrand (they come from the action of
+<code class="docutils literal notranslate"><span class="pre">BianchiDistributions</span></code>), hence <code class="docutils literal notranslate"><span class="pre">sign=-1</span></code>.</p>
+</dd></dl>
 
 <dl class="py function">
 <dt class="sig sig-object py" id="darmonpoints.plectic.riemann_sum">
@@ -1849,12 +1978,19 @@ right before the definition of <code class="docutils literal notranslate"><span 
 <li><a class="reference internal" href="#darmonpoints.plectic.evaluate_HC"><code class="docutils literal notranslate"><span class="pre">evaluate_HC()</span></code></a></li>
 <li><a class="reference internal" href="#darmonpoints.plectic.find_coboundaries"><code class="docutils literal notranslate"><span class="pre">find_coboundaries()</span></code></a></li>
 <li><a class="reference internal" href="#darmonpoints.plectic.get_cycle"><code class="docutils literal notranslate"><span class="pre">get_cycle()</span></code></a></li>
+<li><a class="reference internal" href="#darmonpoints.plectic.get_cycle_from_quaternion"><code class="docutils literal notranslate"><span class="pre">get_cycle_from_quaternion()</span></code></a></li>
 <li><a class="reference internal" href="#darmonpoints.plectic.get_edge_list"><code class="docutils literal notranslate"><span class="pre">get_edge_list()</span></code></a></li>
 <li><a class="reference internal" href="#darmonpoints.plectic.get_nu0"><code class="docutils literal notranslate"><span class="pre">get_nu0()</span></code></a></li>
 <li><a class="reference internal" href="#darmonpoints.plectic.get_nu1"><code class="docutils literal notranslate"><span class="pre">get_nu1()</span></code></a></li>
+<li><a class="reference internal" href="#darmonpoints.plectic.get_overconvergent_class_plectic"><code class="docutils literal notranslate"><span class="pre">get_overconvergent_class_plectic()</span></code></a></li>
 <li><a class="reference internal" href="#darmonpoints.plectic.get_vertex_list"><code class="docutils literal notranslate"><span class="pre">get_vertex_list()</span></code></a></li>
+<li><a class="reference internal" href="#darmonpoints.plectic.integrand_expansion"><code class="docutils literal notranslate"><span class="pre">integrand_expansion()</span></code></a></li>
+<li><a class="reference internal" href="#darmonpoints.plectic.invariant_integral"><code class="docutils literal notranslate"><span class="pre">invariant_integral()</span></code></a></li>
+<li><a class="reference internal" href="#darmonpoints.plectic.invariant_integrand_coefficients"><code class="docutils literal notranslate"><span class="pre">invariant_integrand_coefficients()</span></code></a></li>
 <li><a class="reference internal" href="#darmonpoints.plectic.lift_to_HC"><code class="docutils literal notranslate"><span class="pre">lift_to_HC()</span></code></a></li>
 <li><a class="reference internal" href="#darmonpoints.plectic.op_edge_adj"><code class="docutils literal notranslate"><span class="pre">op_edge_adj()</span></code></a></li>
+<li><a class="reference internal" href="#darmonpoints.plectic.pair_with_moments"><code class="docutils literal notranslate"><span class="pre">pair_with_moments()</span></code></a></li>
+<li><a class="reference internal" href="#darmonpoints.plectic.plectic_integral"><code class="docutils literal notranslate"><span class="pre">plectic_integral()</span></code></a></li>
 <li><a class="reference internal" href="#darmonpoints.plectic.riemann_sum"><code class="docutils literal notranslate"><span class="pre">riemann_sum()</span></code></a></li>
 <li><a class="reference internal" href="#darmonpoints.plectic.riemann_sum_parallel"><code class="docutils literal notranslate"><span class="pre">riemann_sum_parallel()</span></code></a></li>
 <li><a class="reference internal" href="#darmonpoints.plectic.sample_point"><code class="docutils literal notranslate"><span class="pre">sample_point()</span></code></a></li>

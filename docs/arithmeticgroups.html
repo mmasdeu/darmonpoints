@@ -1634,7 +1634,11 @@ maximal order. <code class="docutils literal notranslate"><span class="pre">N</s
 <span class="sig-name descname"><span class="pre">element_with_minpoly</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">M</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">t</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">n</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">prec</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">200</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">growth</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">1.5</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">max_tries</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">40</span></span></em><span class="sig-paren">)</span><a class="reference internal" href="_modules/darmonpoints/quatorder.html#QuaternionAlgebraPari.element_with_minpoly"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#darmonpoints.quatorder.QuaternionAlgebraPari.element_with_minpoly" title="Link to this definition">¶</a></dt>
 <dd><p>An element <cite>x</cite> of the order with matrix <code class="docutils literal notranslate"><span class="pre">M</span></code> with reduced trace <code class="docutils literal notranslate"><span class="pre">t</span></code>
 and reduced norm <code class="docutils literal notranslate"><span class="pre">n</span></code>.</p>
-<p>The search runs over the affine lattice of elements of trace <code class="docutils literal notranslate"><span class="pre">t</span></code>
+<p>It is found with PARI by embedding the quadratic field over <cite>F</cite> and
+conjugating it into the order (see
+<code class="xref py py-meth docutils literal notranslate"><span class="pre">_element_with_minpoly_by_principalization()</span></code>, which raises
+<code class="docutils literal notranslate"><span class="pre">ValueError</span></code> if the field does not embed in <cite>B</cite>). Only if that fails,
+the search below is done, over the affine lattice of elements of trace <code class="docutils literal notranslate"><span class="pre">t</span></code>
 (enumerating the lattice spanned by the trace-zero elements and one
 element of trace <code class="docutils literal notranslate"><span class="pre">t</span></code>, and keeping the vectors whose last coordinate
 is <cite>pm 1</cite>), after translating by an element of <cite>O_F</cite> so that the
@@ -1647,6 +1651,25 @@ trace is small.</p>
 <dd><p>Elements <cite>x</cite> of the order with matrix <code class="docutils literal notranslate"><span class="pre">M</span></code> such that
 <cite>mathrm{nrd}(x)</cite> generates the same ideal as <code class="docutils literal notranslate"><span class="pre">N</span></code> (or, if <code class="docutils literal notranslate"><span class="pre">exact</span></code>
 is <code class="docutils literal notranslate"><span class="pre">True</span></code>, such that <cite>mathrm{nrd}(x) = N</cite>).</p>
+</dd></dl>
+
+<dl class="py method">
+<dt class="sig sig-object py" id="darmonpoints.quatorder.QuaternionAlgebraPari.embeds_quadratic_field">
+<span class="sig-name descname"><span class="pre">embeds_quadratic_field</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">d</span></span></em><span class="sig-paren">)</span><a class="reference internal" href="_modules/darmonpoints/quatorder.html#QuaternionAlgebraPari.embeds_quadratic_field"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#darmonpoints.quatorder.QuaternionAlgebraPari.embeds_quadratic_field" title="Link to this definition">¶</a></dt>
+<dd><p>Whether the quadratic algebra <cite>F(sqrt{d})</cite> embeds in <cite>B</cite> as an
+<cite>F</cite>-algebra: it must be a field which is not split at any place where
+<cite>B</cite> ramifies (so <cite>d &lt; 0</cite> at the ramified real places, and the
+ramified primes do not split in it).</p>
+<p>EXAMPLES:</p>
+<div class="highlight-default notranslate"><div class="highlight"><pre><span></span><span class="n">sage</span><span class="p">:</span> <span class="kn">from</span><span class="w"> </span><span class="nn">darmonpoints.quatorder</span><span class="w"> </span><span class="kn">import</span> <span class="n">QuaternionAlgebraPari</span>
+<span class="n">sage</span><span class="p">:</span> <span class="n">QA</span> <span class="o">=</span> <span class="n">QuaternionAlgebraPari</span><span class="p">(</span><span class="n">QQ</span><span class="p">,</span> <span class="o">-</span><span class="mi">1</span><span class="p">,</span> <span class="mi">3</span><span class="p">)</span>  <span class="c1"># ramified at 2 and 3</span>
+<span class="n">sage</span><span class="p">:</span> <span class="p">[</span><span class="n">QA</span><span class="o">.</span><span class="n">embeds_quadratic_field</span><span class="p">(</span><span class="n">d</span><span class="p">)</span> <span class="k">for</span> <span class="n">d</span> <span class="ow">in</span> <span class="p">(</span><span class="o">-</span><span class="mi">1</span><span class="p">,</span> <span class="o">-</span><span class="mi">3</span><span class="p">,</span> <span class="o">-</span><span class="mi">2</span><span class="p">,</span> <span class="mi">5</span><span class="p">,</span> <span class="mi">2</span><span class="p">,</span> <span class="mi">4</span><span class="p">)]</span>  <span class="c1"># 3 splits in Q(sqrt(-2))</span>
+<span class="p">[</span><span class="kc">True</span><span class="p">,</span> <span class="kc">True</span><span class="p">,</span> <span class="kc">False</span><span class="p">,</span> <span class="kc">True</span><span class="p">,</span> <span class="kc">True</span><span class="p">,</span> <span class="kc">False</span><span class="p">]</span>
+<span class="n">sage</span><span class="p">:</span> <span class="n">QA</span> <span class="o">=</span> <span class="n">QuaternionAlgebraPari</span><span class="p">(</span><span class="n">QQ</span><span class="p">,</span> <span class="o">-</span><span class="mi">1</span><span class="p">,</span> <span class="o">-</span><span class="mi">1</span><span class="p">)</span>  <span class="c1"># ramified at 2 and infinity</span>
+<span class="n">sage</span><span class="p">:</span> <span class="p">[</span><span class="n">QA</span><span class="o">.</span><span class="n">embeds_quadratic_field</span><span class="p">(</span><span class="n">d</span><span class="p">)</span> <span class="k">for</span> <span class="n">d</span> <span class="ow">in</span> <span class="p">(</span><span class="o">-</span><span class="mi">1</span><span class="p">,</span> <span class="o">-</span><span class="mi">3</span><span class="p">,</span> <span class="o">-</span><span class="mi">7</span><span class="p">,</span> <span class="mi">5</span><span class="p">)]</span>  <span class="c1"># 2 splits in Q(sqrt(-7))</span>
+<span class="p">[</span><span class="kc">True</span><span class="p">,</span> <span class="kc">True</span><span class="p">,</span> <span class="kc">False</span><span class="p">,</span> <span class="kc">False</span><span class="p">]</span>
+</pre></div>
+</div>
 </dd></dl>
 
 <dl class="py method">
@@ -2676,6 +2699,7 @@ edges <code class="docutils literal notranslate"><span class="pre">IE</span></co
 <li><a class="reference internal" href="#darmonpoints.quatorder.QuaternionAlgebraPari.element_of_norm"><code class="docutils literal notranslate"><span class="pre">QuaternionAlgebraPari.element_of_norm()</span></code></a></li>
 <li><a class="reference internal" href="#darmonpoints.quatorder.QuaternionAlgebraPari.element_with_minpoly"><code class="docutils literal notranslate"><span class="pre">QuaternionAlgebraPari.element_with_minpoly()</span></code></a></li>
 <li><a class="reference internal" href="#darmonpoints.quatorder.QuaternionAlgebraPari.elements_of_norm"><code class="docutils literal notranslate"><span class="pre">QuaternionAlgebraPari.elements_of_norm()</span></code></a></li>
+<li><a class="reference internal" href="#darmonpoints.quatorder.QuaternionAlgebraPari.embeds_quadratic_field"><code class="docutils literal notranslate"><span class="pre">QuaternionAlgebraPari.embeds_quadratic_field()</span></code></a></li>
 <li><a class="reference internal" href="#darmonpoints.quatorder.QuaternionAlgebraPari.from_basis"><code class="docutils literal notranslate"><span class="pre">QuaternionAlgebraPari.from_basis()</span></code></a></li>
 <li><a class="reference internal" href="#darmonpoints.quatorder.QuaternionAlgebraPari.from_pari"><code class="docutils literal notranslate"><span class="pre">QuaternionAlgebraPari.from_pari()</span></code></a></li>
 <li><a class="reference internal" href="#darmonpoints.quatorder.QuaternionAlgebraPari.fuchsian_group_data"><code class="docutils literal notranslate"><span class="pre">QuaternionAlgebraPari.fuchsian_group_data()</span></code></a></li>
