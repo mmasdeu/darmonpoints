@@ -525,7 +525,20 @@ class ArithGroup_fuchsian_generic(ArithGroup_generic):
                         z1, z2 = z2, z1
                     if self.is_in_fundom(z1) and not self.is_in_fundom(z2):
                         intersection_candidates.append(((z1, z2), i, (v1, v2)))
-            assert len(intersection_candidates) > 0, "No intersection candidates!!"
+            if len(intersection_candidates) == 0:
+                # The geodesic leaves the domain through a vertex: no side is
+                # crossed in its interior (intersect_geodesic_arcs tests open
+                # arcs). Continue from the point of the geodesic just past
+                # the vertex, moved to the domain.
+                z2 = self._point_past_vertex(x1, x2)
+                assert z2 is not None, "No intersection candidates!!"
+                t0, g = self.find_fundom_rep(z2)  # g * t0 = z2
+                g = self(g)
+                x1 = t0
+                x2 = act_flt(emb((g**-1).quaternion_rep), x2)
+                verbose("Crossed at a vertex: x1 = %s, x2 = %s" % (x1, x2))
+                ans.append(ans[-1] * g)
+                continue
             if len(intersection_candidates) > 1:
                 verbose(intersection_candidates)
             z1, z2 = intersection_candidates[
@@ -542,10 +555,68 @@ class ArithGroup_fuchsian_generic(ArithGroup_generic):
                     verbose("x1 = %s, x2 = %s" % (x1, x2))
                     ans.append(ans[-1] * self(g))
                     break  # DEBUG
-            if not found:
-                verbose("WARNING!!!! Did not find any to move. Continuing anyway...")
-                break
+            # Returning the matrices found so far would not cover the geodesic
+            assert found, "No side pairing moves the geodesic past the side"
         return [o.quaternion_rep for o in ans]
+
+    def _point_past_vertex(self, x1, x2, eps=10**-4, tol=10**-10):
+        r"""
+        The point of the geodesic arc from ``x1`` to ``x2`` just past the
+        vertex of the fundamental domain that lies on it, or ``None`` if no
+        vertex lies on it.
+
+        Used by :meth:`mat_list` when the geodesic leaves the fundamental
+        domain through a vertex. This happens, for instance, when the geodesic
+        is the axis of a hyperbolic element and goes through an elliptic
+        point that is a vertex of the domain. Then neither of the two sides
+        at the vertex is crossed in its interior.
+
+        The vertex ``v`` chosen is the one with the smallest
+        `d(x_1, v) + d(v, x_2) - d(x_1, x_2)` (hyperbolic distances), which
+        vanishes exactly for the points of the arc; it must be below ``tol``.
+        The point returned is at distance about ``eps`` from ``v`` (as in
+        :func:`perturb_point_on_arc`), on the side of ``x2``.
+
+        TESTS:
+
+        Only ``fundamental_domain`` is used; here it is the triangle with
+        vertices `\rho - 1`, `\rho = (1 + \sqrt{-3})/2` and `10i`::
+
+            sage: from types import SimpleNamespace
+            sage: from darmonpoints.arithgroup import ArithGroup_fuchsian_generic, geodesic_circle
+            sage: CC = ComplexField(100)
+            sage: rho = (1 + CC(-3).sqrt()) / 2
+            sage: G = SimpleNamespace(fundamental_domain=lambda: [rho - 1, rho, CC(0, 10)])
+            sage: past = ArithGroup_fuchsian_generic._point_past_vertex
+            sage: past(G, CC(0.1, 2), CC(0.2, 3)) is None  # no vertex on this arc
+            True
+            sage: x1 = CC(0.2, 2)
+            sage: c, r2 = geodesic_circle(x1, rho, False)
+            sage: x2 = CC(c + (r2 - 0.01).sqrt(), 0.1)  # on the geodesic of x1 and rho, past rho
+            sage: z = past(G, x1, x2)
+            sage: (z - rho).abs() < 10^-3, z.real() > rho.real()
+            (True, True)
+            sage: c, r2 = geodesic_circle(x1, x2, False); ((z.real() - c)^2 + z.imag()^2 - r2).abs() < 10^-20
+            True
+        """
+        CC = x1.parent()
+
+        def dist(a, b):
+            return (1 + (a - b).norm() / (2 * a.imag() * b.imag())).arccosh()
+
+        d12 = dist(x1, x2)
+        best = None
+        for v in self.fundamental_domain():
+            v = CC(v)
+            defect = dist(x1, v) + dist(v, x2) - d12
+            if best is None or defect < best[0]:
+                best = (defect, v)
+        if best is None or best[0] > tol:
+            return None
+        z1, z2 = perturb_point_on_arc(x1, x2, best[1], eps)
+        if dist(z1, x2) < dist(z2, x2):
+            z1, z2 = z2, z1
+        return z2
 
     def _fix_sign(self, x, N):
         r"""
