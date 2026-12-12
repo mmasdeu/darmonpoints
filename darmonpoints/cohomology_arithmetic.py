@@ -134,6 +134,31 @@ def get_overconvergent_class_matrices(
     return Phi
 
 
+def lift_guard_digits(p, prec):
+    r"""
+    The number `g` of extra moments with which to lift so that integrals
+    against the lift are right to ``prec + 1`` digits: the smallest `g \geq 1`
+    with `g > \lfloor \log_p(\mathrm{prec} + g) \rfloor`.
+
+    With `N = \mathrm{prec} + g` moments, the moment `m` is known modulo
+    `p^{N - m}`, and the integrals lose `\max_{m \leq N} v_p(m) = \lfloor
+    \log_p N \rfloor` digits (the pairing divides the moment `m` by `m`):
+    they are right to `N - \lfloor \log_p N \rfloor \geq \mathrm{prec} + 1`
+    digits.
+
+    EXAMPLES::
+
+        sage: from darmonpoints.cohomology_arithmetic import lift_guard_digits
+        sage: [lift_guard_digits(3, 60), lift_guard_digits(5, 60), lift_guard_digits(5, 230), lift_guard_digits(7, 20)]
+        [4, 3, 4, 2]
+    """
+    p = ZZ(p)
+    g = 1
+    while g <= ZZ(prec + g).exact_log(p):
+        g += 1
+    return g
+
+
 def get_overconvergent_class_quaternionic(
     P,
     phiE,
@@ -145,7 +170,19 @@ def get_overconvergent_class_quaternionic(
     use_sage_db=False,
     progress_bar=False,
     Ename="unknown",
+    guard=None,
 ):
+    r"""
+    The overconvergent lift of ``phiE``, with ``prec + guard`` moments.
+
+    The moment `m` of the lift is known modulo `p^{N - m}` (`N` the number of
+    moments: the filtration of overconvergent distributions). Pairing it with
+    `x^m / m` (as :func:`darmonpoints.integrals.integrate_H1` does) loses
+    `v_p(m)` digits, so the integrals are right to `N - \lfloor \log_p N
+    \rfloor` digits. The default ``guard`` (``lift_guard_digits(p, prec)``)
+    makes them right to ``prec + 1`` digits; ``guard = 0`` lifts with
+    ``prec`` moments.
+    """
     try:
         p = ZZ(P)
         Pnorm = p
@@ -158,6 +195,9 @@ def get_overconvergent_class_quaternionic(
     if Pnorm != p:
         raise NotImplementedError("For now I can only work over totally split")
 
+    if guard is None:
+        guard = lift_guard_digits(p, prec)
+    prec = prec + guard
     base_ring = Zp(p, prec)
 
     # The group elements act on the moments through their p-adic matrices at the
