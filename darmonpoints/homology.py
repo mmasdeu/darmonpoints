@@ -419,6 +419,28 @@ class OneChainsElement(TensorElement):
         return self.parent()(newdict)
 
     def act_by_hecke(self, l, prec, g0=None):
+        r"""
+        The image of this 1-chain under the Hecke operator at ``l``, computed with the
+        representatives ``get_hecke_reps(l, g0=g0)`` of the group.
+
+        EXAMPLES:
+
+        A cycle stays a cycle, whichever representatives are used::
+
+            sage: from darmonpoints.sarithgroup import BigArithGroup
+            sage: from darmonpoints.divisors import Divisors
+            sage: from darmonpoints.homology import OneChains
+            sage: G = BigArithGroup(5, 6, 1, use_shapiro=False, outfile='/dev/null')
+            sage: GG = G.large_group()
+            sage: gamma, tau = GG.embed_order(5, 53, 20, outfile='/dev/null')
+            sage: Div = Divisors(tau.parent())
+            sage: c = OneChains(GG, Div)({gamma: Div(tau)})
+            sage: c.act_by_hecke(7, 20).is_cycle()
+            True
+            sage: g0 = GG.get_hecke_reps(7)[1]
+            sage: c.act_by_hecke(7, 20, g0=g0).is_cycle()
+            True
+        """
         newdict = dict()
         G = self.parent().group()
         hecke_reps = G.get_hecke_reps(l, g0=g0)
@@ -427,7 +449,7 @@ class OneChainsElement(TensorElement):
             set_immutable(gk1inv)
             gk1inv0 = self.parent().get_arith_action().emb(gk1inv, prec)
             for g, v in self._data.items():
-                ti = G.get_hecke_ti(gk1, g, l, True)
+                ti = G.get_hecke_ti(gk1, g, l, True, reps=hecke_reps)
                 try:
                     newv = v.left_act_by_matrix(gk1inv0)
                 except AttributeError:
