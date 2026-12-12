@@ -424,14 +424,17 @@ class OverconvergentDVCocycle(SageObject):
         of the logarithms (the construction of a cycle can lose a few
         digits); let `n' < n` be the smallest absolute precision of the
         points. The points are then lifted to precision `n` and the values
-        returned with precision `n' + 1 - c` instead of `n - c`: an error
-        `\epsilon` in `P` changes `z = p h^{-1} P` by about
-        `p \det(h) \epsilon / (\gamma P + \delta)^2`, where
-        `(\gamma, \delta)` is the second row of the matrix of `h^{-1}`; its
-        entries are integral and `\gamma P + \delta` is a unit (or the
-        computation raises), so this has valuation at least
-        `v(\epsilon) + 1`, and every power `z^m` changes by an element of
-        valuation at least `n' + 1`.
+        returned with precision `\min(n - c, n' + 1)` instead of `n - c`.
+        An error `\epsilon` in `P` changes `z = p h^{-1} P` by
+        `p \epsilon / ((\gamma P + \delta)(\gamma (P + \epsilon) + \delta))`,
+        where `(\gamma, \delta)` is the second row of the matrix of
+        `h^{-1}`; its entries are integral and `\gamma P + \delta` is a unit
+        (or the computation raises), so this has valuation at least
+        `v(\epsilon) + 1`. As a series in `z`, each value `F` of the cocycle
+        has integral coefficients and `F(0) = 1`, so `F(z + \Delta z) / F(z)`
+        lies in `1 + \Delta z \cdot O` and its logarithm has valuation at
+        least `n' + 1`: the points cost nothing beyond the `n - c` digits of
+        the computation itself as long as `n' \geq n - c - 1`.
 
         Raise ``AttributeError`` if the logarithms are not available, and
         ``ValueError`` (or ``ZeroDivisionError``) if some point is not of the
@@ -459,7 +462,7 @@ class OverconvergentDVCocycle(SageObject):
         for g, D in theta:
             for P, _ in D:
                 npts = min(npts, K(P).precision_absolute())
-        if npts + 1 <= c:
+        if npts < 0:
             raise ValueError("Not enough precision")
         divisors = []
         tasks = [[] for _ in range(ng)]
@@ -518,7 +521,7 @@ class OverconvergentDVCocycle(SageObject):
                         tot[1] += xm[0] * sm[1] + xm[1] * sm[0] + t1 * w
             logJ = O.element([o % N for o in tot], n) / p**c
             if npts < n:
-                logJ = logJ.add_bigoh(npts + 1 - c)
+                logJ = logJ.add_bigoh(npts + 1)  # precision min(n - c, npts + 1)
             ans.append(logJ.exp())
         return tuple(ans)
 
