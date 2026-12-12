@@ -447,6 +447,23 @@ class BigArithGroup_class(AlgebraicGroup):
                 return self._11, self.Gpn._II, self.Gpn._JJ, self.Gpn._KK
             except AttributeError:
                 pass
+        old = None
+        if prec is not None and self._prec > 0:
+            old = getattr(self.Gpn, "_II", None), getattr(self.Gpn, "_JJ", None)
+        if self.F == QQ and old is not None and None not in old:
+            # A splitting is already in use (cached matrices, lifted cocycles):
+            # Hensel-lift it to the new precision. Computing a new one (Magma's
+            # pMatrixRing) may give a different conjugate, and mixing the two
+            # gives wrong values.
+            R = Qp(self.p, prec)
+            a, b = self.Gpn.B.invariants()
+            I, J = lift_padic_splitting(R(a), R(b), old[0], old[1], self.p, prec)
+            K = I * J
+            self.Gpn._II, self.Gpn._JJ, self.Gpn._KK = I, J, K
+            self.Gpn._prec = prec
+            self._F_to_local = QQ.hom([R.one()])
+            self._11 = I.parent()(1)
+            return self._11, I, J, K
         (I, J, K), F_to_local = self.Gpn._compute_padic_splitting(self.ideal_p, prec)
         self._F_to_local = F_to_local
         self._11 = I.parent()(1)
