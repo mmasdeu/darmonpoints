@@ -115,6 +115,28 @@ def is_in_open_interval(x, a, b, eps=10**-10):
 
 
 def perturb_point_on_arc(x1, x2, z, r):
+    r"""
+    Two points of the geodesic through ``x1`` and ``x2``, on either side of
+    its point ``z``, at a distance of about ``r * imag(z)^2`` from ``z``; the
+    one with the larger real part first.
+
+    The points are found by moving the real part of ``z``. On a nearly vertical
+    geodesic (a circle of huge radius) that move may leave the circle; then
+    they are found by moving along the circle instead (same Euclidean step).
+
+    TESTS::
+
+        sage: from darmonpoints.arithgroup import perturb_point_on_arc, geodesic_circle
+        sage: CC = ComplexField(100)
+        sage: x1, x2 = CC(0.3995910306, 2.1742750611), CC(0.3998280809, 0.0189087006)
+        sage: c, r2 = geodesic_circle(x1, x2, False)
+        sage: z = CC(0.39978596686898815, (r2 - (0.39978596686898815 - c)^2).sqrt())
+        sage: z1, z2 = perturb_point_on_arc(x1, x2, z, 10^-3)
+        sage: [((w.real() - c)^2 + w.imag()^2 - r2).abs() < 10^-8 for w in (z1, z2)]
+        [True, True]
+        sage: z1.real() > z2.real(), (z1 - z).abs() < 10^-3, (z2 - z).abs() < 10^-3
+        (True, True, True)
+    """
     RR = z.real().parent()
     r = RR(r)
     center, r2 = geodesic_circle(x1, x2, False)
@@ -125,12 +147,20 @@ def perturb_point_on_arc(x1, x2, z, r):
         ans.append(CC(RR(z.real()), RR(z.imag() + rnorm)))
         ans.append(CC(RR(z.real()), RR(z.imag() - rnorm)))
         return ans
-    ans.append(
-        CC(RR(z.real() + rnorm), RR((r2 - (z.real() + rnorm - center) ** 2).sqrt()))
-    )
-    ans.append(
-        CC(RR(z.real() - rnorm), RR((r2 - (z.real() - rnorm - center) ** 2).sqrt()))
-    )
+    y2s = [
+        r2 - (z.real() + rnorm - center) ** 2,
+        r2 - (z.real() - rnorm - center) ** 2,
+    ]
+    if all(y2 >= 0 for y2 in y2s):
+        ans.append(CC(RR(z.real() + rnorm), RR(y2s[0].sqrt())))
+        ans.append(CC(RR(z.real() - rnorm), RR(y2s[1].sqrt())))
+        return ans
+    # Nearly vertical geodesic: move along the circle, by the angle rnorm / radius
+    center, radius = RR(center), RR(r2).sqrt()
+    theta = (CC(z) - center).arg()
+    delta = RR(rnorm) / radius
+    for t in (theta - delta, theta + delta):
+        ans.append(CC(center + radius * t.cos(), radius * t.sin()))
     return ans
 
 
@@ -1667,8 +1697,11 @@ class ArithGroup_rationalmatrix(ArithGroup_matrix_generic):
                 z1, z2 = perturb_point_on_arc(x1, x2, z, eps)
                 if not self.is_in_fundom(z1):
                     z1, z2 = z2, z1
-                assert self.is_in_fundom(z1), "z1 and z2 are both outside of fundom!"
-                assert not self.is_in_fundom(z2), "z1 and z2 are both inside of fundom!"
+                if not self.is_in_fundom(z1) or self.is_in_fundom(z2):
+                    # z is close to a vertex (both perturbed points on the same
+                    # side of the boundary): handled below if no other
+                    # candidate works
+                    continue
                 t0 = g**-1 * z2
                 verbose("t0 = %s" % t0)
                 if debug:
@@ -1686,7 +1719,24 @@ class ArithGroup_rationalmatrix(ArithGroup_matrix_generic):
                     ans.append(ans[-1] * g)
                     found = True
                     break
-            assert found
+            if not found:
+                # The geodesic leaves the domain so close to a vertex that the
+                # point just past the exit lies beyond the neighbouring tile g*D
+                # (seen when the geodesic passes through an elliptic point).
+                # Take that point (on the side of x2 of the exit, the candidate
+                # farthest from x1), reduce it to the domain exactly,
+                # h*t0 = z2, and keep both tiles g*D and h*D.
+                z, g = max(candidate_list, key=lambda o: (o[0] - x1).abs())
+                z1, z2 = perturb_point_on_arc(x1, x2, z, 10**-3)
+                if (z1 - x2).abs() < (z2 - x2).abs():
+                    z1, z2 = z2, z1
+                t0, h = self.find_fundom_rep(z2)
+                h = self(h)
+                x1, x2 = t0, h**-1 * x2
+                verbose("x1 = %s, x2 = %s (past a vertex)" % (x1, x2))
+                prev = ans[-1]
+                ans.append(prev * g)
+                ans.append(prev * h)
         return ans
 
     def generate_wp_candidates(self, p, ideal_p, **kwargs):  # rationalmatrix
