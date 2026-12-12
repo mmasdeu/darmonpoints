@@ -388,7 +388,7 @@ class ArithHomology(HomologyGroup):
         )
         if hecke_reps is None:
             hecke_reps = hecke_group.get_hecke_reps(
-                l, use_magma=use_magma
+                l, use_magma=use_magma, g0=g0
             )  # Assume l != p here!
         # verbose('Got hecke reps')
         V = self.coefficient_module()
@@ -416,7 +416,9 @@ class ArithHomology(HomologyGroup):
                     # t_i * gamma = delta * t_j, with delta in the small group
                     delta = hecke_group(G.get_coset_ti(set_immutable(ti * gamma_q))[0])
                     for g in hecke_reps:
-                        tg = hecke_group.get_hecke_ti(g, delta, l, use_magma)
+                        tg = hecke_group.get_hecke_ti(
+                            g, delta, l, use_magma, reps=hecke_reps
+                        )
                         w = g.conjugate() * a
                         ans += self(
                             (
@@ -439,7 +441,10 @@ class ArithHomology(HomologyGroup):
         for gamma, v in zip(gammas, c.values()):
             for g in hecke_reps:
                 ans += self(
-                    (group.get_hecke_ti(g, gamma, l, use_magma), g.conjugate() * v)
+                    (
+                        group.get_hecke_ti(g, gamma, l, use_magma, reps=hecke_reps),
+                        g.conjugate() * v,
+                    )
                 )
         return scale * ans
 
