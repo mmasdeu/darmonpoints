@@ -5,7 +5,11 @@ from sage.geometry.hyperbolic_space.hyperbolic_interface import HyperbolicPlane
 from sage.modular.pollack_stevens.manin_map import *
 
 from darmonpoints.arithgroup import angle_sign, intersect_geodesic_arcs
-from darmonpoints.cohomology_arithmetic import ArithAction, CohArbitrary
+from darmonpoints.cohomology_arithmetic import (
+    ArithAction,
+    CohArbitrary,
+    lift_guard_digits,
+)
 from darmonpoints.homology import *
 
 # from darmonpoints.ocmodule import AddMeromorphicFunctions
@@ -654,9 +658,20 @@ def darmon_vonk_point(
     parity="all",
     degree_bound=8,
     outfile=None,
+    guard=None,
     **kwargs,
 ):
     r"""
+    The values are computed with ``prec + guard`` digits and returned with
+    precision ``prec``: the evaluation of the lifted cocycle divides its
+    scaled logarithms by `p^c`, `p^c` larger than the precision `n` of the
+    cocycle, so that its values are right to `n - c` digits. The default
+    ``guard=None`` takes the smallest ``guard`` with
+    ``prec + guard - c >= prec`` (see
+    :func:`darmonpoints.cohomology_arithmetic.lift_guard_digits`) when the
+    base field is `\QQ`, and ``0`` otherwise; ``guard=0`` returns values
+    right to ``prec - c`` digits, labelled so.
+
     EXAMPLES ::
 
     The invariant is only defined up to a root of unity, so the polynomial
@@ -688,8 +703,14 @@ def darmon_vonk_point(
         )
         outfile = outfile.replace("/", "div")
         outfile = "/tmp/darmonvonkpoint_" + outfile
+    if guard is None:
+        try:
+            guard = lift_guard_digits(ZZ(p), prec)
+        except TypeError:
+            guard = 0
+    inner_prec = prec + guard
     if working_prec is None:
-        working_prec = prec
+        working_prec = inner_prec
 
     max_degree = kwargs.get("max_degree", 16)
 
@@ -733,11 +754,11 @@ def darmon_vonk_point(
                 if G is None:
                     fwrite("# Initializing S-arithmetic group...", outfile)
                     G = darmon_vonk_group(p, DB, magma=magma, outfile=None, **kwargs)
-                G.get_embedding(2 * prec)
+                G.get_embedding(max(2 * prec, inner_prec))
                 Phi = darmon_vonk_overconvergent_cocycle(
                     G,
                     D1,
-                    prec,
+                    inner_prec,
                     lift=False,
                     extra_conductor=extra_conductor_1,
                     outfile=outfile,
@@ -801,7 +822,7 @@ def darmon_vonk_point(
             continue
     if needs_lift:
         fwrite("# Lifting cocycle...", outfile)
-        Phi.improve(prec)
+        Phi.improve(inner_prec)
 
     if parity == "all":
         parity_list = ["+", "-", "even", "odd"]

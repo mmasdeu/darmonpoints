@@ -477,6 +477,10 @@ def darmon_point(
             progress_bar=progress_bar,
         )
         verbose("integration tot_time = %s" % walltime(tot_time))
+        # The integral is computed at the working precision, but the moments
+        # only determine it to precision prec + 1: label it so (the pairing
+        # used for prec >= 150 would label it with the working precision)
+        J = J.add_bigoh(prec + 1)
         if use_sage_db:
             G.save_to_db()
     else:  # not cohomological

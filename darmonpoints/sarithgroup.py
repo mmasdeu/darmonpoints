@@ -290,6 +290,7 @@ class BigArithGroup_class(AlgebraicGroup):
             )
         self.Gn.embed = self.embed
         self.Gn.get_embedding = self.get_embedding
+        self.Gn.embedding_precision = self.embedding_precision
 
         verbose("Initializing arithmetic group G(pn)...")
         kwargs["O_magma"] = kwargs.pop("GpnBasis", None)
@@ -315,6 +316,7 @@ class BigArithGroup_class(AlgebraicGroup):
         verbose("T = %s x difficulty" % RealField(25)(t / difficulty))
         self.Gpn.get_embedding = self.get_embedding
         self.Gpn.embed = self.embed
+        self.Gpn.embedding_precision = self.embedding_precision
 
         if hasattr(self.Gpn.B, "is_division_algebra"):
             fwrite(
@@ -445,6 +447,23 @@ class BigArithGroup_class(AlgebraicGroup):
                 return self._11, self.Gpn._II, self.Gpn._JJ, self.Gpn._KK
             except AttributeError:
                 pass
+        old = None
+        if prec is not None and self._prec > 0:
+            old = getattr(self.Gpn, "_II", None), getattr(self.Gpn, "_JJ", None)
+        if self.F == QQ and old is not None and None not in old:
+            # A splitting is already in use (cached matrices, lifted cocycles):
+            # Hensel-lift it to the new precision. Computing a new one (Magma's
+            # pMatrixRing) may give a different conjugate, and mixing the two
+            # gives wrong values.
+            R = Qp(self.p, prec)
+            a, b = self.Gpn.B.invariants()
+            I, J = lift_padic_splitting(R(a), R(b), old[0], old[1], self.p, prec)
+            K = I * J
+            self.Gpn._II, self.Gpn._JJ, self.Gpn._KK = I, J, K
+            self.Gpn._prec = prec
+            self._F_to_local = QQ.hom([R.one()])
+            self._11 = I.parent()(1)
+            return self._11, I, J, K
         (I, J, K), F_to_local = self.Gpn._compute_padic_splitting(self.ideal_p, prec)
         self._F_to_local = F_to_local
         self._11 = I.parent()(1)
@@ -808,6 +827,19 @@ class BigArithGroup_class(AlgebraicGroup):
             verbose("wp = %s" % list(wp))
             return wp
         raise RuntimeError("Trouble finding wp by enumeration")
+
+    def embedding_precision(self):
+        r"""
+        The current precision of the `p`-adic embedding, that is, the precision
+        that ``embed(q, -1)`` and ``get_embedding(-1)`` use. It only grows:
+        ``get_embedding(prec)`` raises it to ``prec`` when ``prec`` is larger.
+
+        The arithmetic groups ``Gn`` and ``Gpn`` share it (it is hooked to them,
+        as ``embed`` and ``get_embedding``), so that their elements can resolve
+        the default precision of ``matrix()`` when it is called (see
+        ``ArithGroupElement.matrix``).
+        """
+        return self._prec
 
     def get_embedding(self, prec):
         r"""
