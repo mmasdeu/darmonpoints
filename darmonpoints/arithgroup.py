@@ -115,6 +115,28 @@ def is_in_open_interval(x, a, b, eps=10**-10):
 
 
 def perturb_point_on_arc(x1, x2, z, r):
+    r"""
+    Two points of the geodesic through ``x1`` and ``x2``, on either side of
+    its point ``z``, at a distance of about ``r * imag(z)^2`` from ``z``; the
+    one with the larger real part first.
+
+    The points are found by moving the real part of ``z``. On a nearly vertical
+    geodesic (a circle of huge radius) that move may leave the circle; then
+    they are found by moving along the circle instead (same Euclidean step).
+
+    TESTS::
+
+        sage: from darmonpoints.arithgroup import perturb_point_on_arc, geodesic_circle
+        sage: CC = ComplexField(100)
+        sage: x1, x2 = CC(0.3995910306, 2.1742750611), CC(0.3998280809, 0.0189087006)
+        sage: c, r2 = geodesic_circle(x1, x2, False)
+        sage: z = CC(0.39978596686898815, (r2 - (0.39978596686898815 - c)^2).sqrt())
+        sage: z1, z2 = perturb_point_on_arc(x1, x2, z, 10^-3)
+        sage: [((w.real() - c)^2 + w.imag()^2 - r2).abs() < 10^-8 for w in (z1, z2)]
+        [True, True]
+        sage: z1.real() > z2.real(), (z1 - z).abs() < 10^-3, (z2 - z).abs() < 10^-3
+        (True, True, True)
+    """
     RR = z.real().parent()
     r = RR(r)
     center, r2 = geodesic_circle(x1, x2, False)
@@ -125,12 +147,20 @@ def perturb_point_on_arc(x1, x2, z, r):
         ans.append(CC(RR(z.real()), RR(z.imag() + rnorm)))
         ans.append(CC(RR(z.real()), RR(z.imag() - rnorm)))
         return ans
-    ans.append(
-        CC(RR(z.real() + rnorm), RR((r2 - (z.real() + rnorm - center) ** 2).sqrt()))
-    )
-    ans.append(
-        CC(RR(z.real() - rnorm), RR((r2 - (z.real() - rnorm - center) ** 2).sqrt()))
-    )
+    y2s = [
+        r2 - (z.real() + rnorm - center) ** 2,
+        r2 - (z.real() - rnorm - center) ** 2,
+    ]
+    if all(y2 >= 0 for y2 in y2s):
+        ans.append(CC(RR(z.real() + rnorm), RR(y2s[0].sqrt())))
+        ans.append(CC(RR(z.real() - rnorm), RR(y2s[1].sqrt())))
+        return ans
+    # Nearly vertical geodesic: move along the circle, by the angle rnorm / radius
+    center, radius = RR(center), RR(r2).sqrt()
+    theta = (CC(z) - center).arg()
+    delta = RR(rnorm) / radius
+    for t in (theta - delta, theta + delta):
+        ans.append(CC(center + radius * t.cos(), radius * t.sin()))
     return ans
 
 
@@ -525,7 +555,20 @@ class ArithGroup_fuchsian_generic(ArithGroup_generic):
                         z1, z2 = z2, z1
                     if self.is_in_fundom(z1) and not self.is_in_fundom(z2):
                         intersection_candidates.append(((z1, z2), i, (v1, v2)))
-            assert len(intersection_candidates) > 0, "No intersection candidates!!"
+            if len(intersection_candidates) == 0:
+                # The geodesic leaves the domain through a vertex: no side is
+                # crossed in its interior (intersect_geodesic_arcs tests open
+                # arcs). Continue from the point of the geodesic just past
+                # the vertex, moved to the domain.
+                z2 = self._point_past_vertex(x1, x2)
+                assert z2 is not None, "No intersection candidates!!"
+                t0, g = self.find_fundom_rep(z2)  # g * t0 = z2
+                g = self(g)
+                x1 = t0
+                x2 = act_flt(emb((g**-1).quaternion_rep), x2)
+                verbose("Crossed at a vertex: x1 = %s, x2 = %s" % (x1, x2))
+                ans.append(ans[-1] * g)
+                continue
             if len(intersection_candidates) > 1:
                 verbose(intersection_candidates)
             z1, z2 = intersection_candidates[
@@ -542,10 +585,68 @@ class ArithGroup_fuchsian_generic(ArithGroup_generic):
                     verbose("x1 = %s, x2 = %s" % (x1, x2))
                     ans.append(ans[-1] * self(g))
                     break  # DEBUG
-            if not found:
-                verbose("WARNING!!!! Did not find any to move. Continuing anyway...")
-                break
+            # Returning the matrices found so far would not cover the geodesic
+            assert found, "No side pairing moves the geodesic past the side"
         return [o.quaternion_rep for o in ans]
+
+    def _point_past_vertex(self, x1, x2, eps=10**-4, tol=10**-10):
+        r"""
+        The point of the geodesic arc from ``x1`` to ``x2`` just past the
+        vertex of the fundamental domain that lies on it, or ``None`` if no
+        vertex lies on it.
+
+        Used by :meth:`mat_list` when the geodesic leaves the fundamental
+        domain through a vertex. This happens, for instance, when the geodesic
+        is the axis of a hyperbolic element and goes through an elliptic
+        point that is a vertex of the domain. Then neither of the two sides
+        at the vertex is crossed in its interior.
+
+        The vertex ``v`` chosen is the one with the smallest
+        `d(x_1, v) + d(v, x_2) - d(x_1, x_2)` (hyperbolic distances), which
+        vanishes exactly for the points of the arc; it must be below ``tol``.
+        The point returned is at distance about ``eps`` from ``v`` (as in
+        :func:`perturb_point_on_arc`), on the side of ``x2``.
+
+        TESTS:
+
+        Only ``fundamental_domain`` is used; here it is the triangle with
+        vertices `\rho - 1`, `\rho = (1 + \sqrt{-3})/2` and `10i`::
+
+            sage: from types import SimpleNamespace
+            sage: from darmonpoints.arithgroup import ArithGroup_fuchsian_generic, geodesic_circle
+            sage: CC = ComplexField(100)
+            sage: rho = (1 + CC(-3).sqrt()) / 2
+            sage: G = SimpleNamespace(fundamental_domain=lambda: [rho - 1, rho, CC(0, 10)])
+            sage: past = ArithGroup_fuchsian_generic._point_past_vertex
+            sage: past(G, CC(0.1, 2), CC(0.2, 3)) is None  # no vertex on this arc
+            True
+            sage: x1 = CC(0.2, 2)
+            sage: c, r2 = geodesic_circle(x1, rho, False)
+            sage: x2 = CC(c + (r2 - 0.01).sqrt(), 0.1)  # on the geodesic of x1 and rho, past rho
+            sage: z = past(G, x1, x2)
+            sage: (z - rho).abs() < 10^-3, z.real() > rho.real()
+            (True, True)
+            sage: c, r2 = geodesic_circle(x1, x2, False); ((z.real() - c)^2 + z.imag()^2 - r2).abs() < 10^-20
+            True
+        """
+        CC = x1.parent()
+
+        def dist(a, b):
+            return (1 + (a - b).norm() / (2 * a.imag() * b.imag())).arccosh()
+
+        d12 = dist(x1, x2)
+        best = None
+        for v in self.fundamental_domain():
+            v = CC(v)
+            defect = dist(x1, v) + dist(v, x2) - d12
+            if best is None or defect < best[0]:
+                best = (defect, v)
+        if best is None or best[0] > tol:
+            return None
+        z1, z2 = perturb_point_on_arc(x1, x2, best[1], eps)
+        if dist(z1, x2) < dist(z2, x2):
+            z1, z2 = z2, z1
+        return z2
 
     def _fix_sign(self, x, N):
         r"""
@@ -1596,8 +1697,11 @@ class ArithGroup_rationalmatrix(ArithGroup_matrix_generic):
                 z1, z2 = perturb_point_on_arc(x1, x2, z, eps)
                 if not self.is_in_fundom(z1):
                     z1, z2 = z2, z1
-                assert self.is_in_fundom(z1), "z1 and z2 are both outside of fundom!"
-                assert not self.is_in_fundom(z2), "z1 and z2 are both inside of fundom!"
+                if not self.is_in_fundom(z1) or self.is_in_fundom(z2):
+                    # z is close to a vertex (both perturbed points on the same
+                    # side of the boundary): handled below if no other
+                    # candidate works
+                    continue
                 t0 = g**-1 * z2
                 verbose("t0 = %s" % t0)
                 if debug:
@@ -1615,7 +1719,24 @@ class ArithGroup_rationalmatrix(ArithGroup_matrix_generic):
                     ans.append(ans[-1] * g)
                     found = True
                     break
-            assert found
+            if not found:
+                # The geodesic leaves the domain so close to a vertex that the
+                # point just past the exit lies beyond the neighbouring tile g*D
+                # (seen when the geodesic passes through an elliptic point).
+                # Take that point (on the side of x2 of the exit, the candidate
+                # farthest from x1), reduce it to the domain exactly,
+                # h*t0 = z2, and keep both tiles g*D and h*D.
+                z, g = max(candidate_list, key=lambda o: (o[0] - x1).abs())
+                z1, z2 = perturb_point_on_arc(x1, x2, z, 10**-3)
+                if (z1 - x2).abs() < (z2 - x2).abs():
+                    z1, z2 = z2, z1
+                t0, h = self.find_fundom_rep(z2)
+                h = self(h)
+                x1, x2 = t0, h**-1 * x2
+                verbose("x1 = %s, x2 = %s (past a vertex)" % (x1, x2))
+                prev = ans[-1]
+                ans.append(prev * g)
+                ans.append(prev * h)
         return ans
 
     def generate_wp_candidates(self, p, ideal_p, **kwargs):  # rationalmatrix
