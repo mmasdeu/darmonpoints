@@ -397,6 +397,28 @@
 <div class="viewcode-block" id="perturb_point_on_arc">
 <a class="viewcode-back" href="../../arithmeticgroups.html#darmonpoints.arithgroup.perturb_point_on_arc">[docs]</a>
 <span class="k">def</span><span class="w"> </span><span class="nf">perturb_point_on_arc</span><span class="p">(</span><span class="n">x1</span><span class="p">,</span> <span class="n">x2</span><span class="p">,</span> <span class="n">z</span><span class="p">,</span> <span class="n">r</span><span class="p">):</span>
+<span class="w">    </span><span class="sa">r</span><span class="sd">"""</span>
+<span class="sd">    Two points of the geodesic through ``x1`` and ``x2``, on either side of</span>
+<span class="sd">    its point ``z``, at a distance of about ``r * imag(z)^2`` from ``z``; the</span>
+<span class="sd">    one with the larger real part first.</span>
+
+<span class="sd">    The points are found by moving the real part of ``z``. On a nearly vertical</span>
+<span class="sd">    geodesic (a circle of huge radius) that move may leave the circle; then</span>
+<span class="sd">    they are found by moving along the circle instead (same Euclidean step).</span>
+
+<span class="sd">    TESTS::</span>
+
+<span class="sd">        sage: from darmonpoints.arithgroup import perturb_point_on_arc, geodesic_circle</span>
+<span class="sd">        sage: CC = ComplexField(100)</span>
+<span class="sd">        sage: x1, x2 = CC(0.3995910306, 2.1742750611), CC(0.3998280809, 0.0189087006)</span>
+<span class="sd">        sage: c, r2 = geodesic_circle(x1, x2, False)</span>
+<span class="sd">        sage: z = CC(0.39978596686898815, (r2 - (0.39978596686898815 - c)^2).sqrt())</span>
+<span class="sd">        sage: z1, z2 = perturb_point_on_arc(x1, x2, z, 10^-3)</span>
+<span class="sd">        sage: [((w.real() - c)^2 + w.imag()^2 - r2).abs() &lt; 10^-8 for w in (z1, z2)]</span>
+<span class="sd">        [True, True]</span>
+<span class="sd">        sage: z1.real() &gt; z2.real(), (z1 - z).abs() &lt; 10^-3, (z2 - z).abs() &lt; 10^-3</span>
+<span class="sd">        (True, True, True)</span>
+<span class="sd">    """</span>
     <span class="n">RR</span> <span class="o">=</span> <span class="n">z</span><span class="o">.</span><span class="n">real</span><span class="p">()</span><span class="o">.</span><span class="n">parent</span><span class="p">()</span>
     <span class="n">r</span> <span class="o">=</span> <span class="n">RR</span><span class="p">(</span><span class="n">r</span><span class="p">)</span>
     <span class="n">center</span><span class="p">,</span> <span class="n">r2</span> <span class="o">=</span> <span class="n">geodesic_circle</span><span class="p">(</span><span class="n">x1</span><span class="p">,</span> <span class="n">x2</span><span class="p">,</span> <span class="kc">False</span><span class="p">)</span>
@@ -407,12 +429,20 @@
         <span class="n">ans</span><span class="o">.</span><span class="n">append</span><span class="p">(</span><span class="n">CC</span><span class="p">(</span><span class="n">RR</span><span class="p">(</span><span class="n">z</span><span class="o">.</span><span class="n">real</span><span class="p">()),</span> <span class="n">RR</span><span class="p">(</span><span class="n">z</span><span class="o">.</span><span class="n">imag</span><span class="p">()</span> <span class="o">+</span> <span class="n">rnorm</span><span class="p">)))</span>
         <span class="n">ans</span><span class="o">.</span><span class="n">append</span><span class="p">(</span><span class="n">CC</span><span class="p">(</span><span class="n">RR</span><span class="p">(</span><span class="n">z</span><span class="o">.</span><span class="n">real</span><span class="p">()),</span> <span class="n">RR</span><span class="p">(</span><span class="n">z</span><span class="o">.</span><span class="n">imag</span><span class="p">()</span> <span class="o">-</span> <span class="n">rnorm</span><span class="p">)))</span>
         <span class="k">return</span> <span class="n">ans</span>
-    <span class="n">ans</span><span class="o">.</span><span class="n">append</span><span class="p">(</span>
-        <span class="n">CC</span><span class="p">(</span><span class="n">RR</span><span class="p">(</span><span class="n">z</span><span class="o">.</span><span class="n">real</span><span class="p">()</span> <span class="o">+</span> <span class="n">rnorm</span><span class="p">),</span> <span class="n">RR</span><span class="p">((</span><span class="n">r2</span> <span class="o">-</span> <span class="p">(</span><span class="n">z</span><span class="o">.</span><span class="n">real</span><span class="p">()</span> <span class="o">+</span> <span class="n">rnorm</span> <span class="o">-</span> <span class="n">center</span><span class="p">)</span> <span class="o">**</span> <span class="mi">2</span><span class="p">)</span><span class="o">.</span><span class="n">sqrt</span><span class="p">()))</span>
-    <span class="p">)</span>
-    <span class="n">ans</span><span class="o">.</span><span class="n">append</span><span class="p">(</span>
-        <span class="n">CC</span><span class="p">(</span><span class="n">RR</span><span class="p">(</span><span class="n">z</span><span class="o">.</span><span class="n">real</span><span class="p">()</span> <span class="o">-</span> <span class="n">rnorm</span><span class="p">),</span> <span class="n">RR</span><span class="p">((</span><span class="n">r2</span> <span class="o">-</span> <span class="p">(</span><span class="n">z</span><span class="o">.</span><span class="n">real</span><span class="p">()</span> <span class="o">-</span> <span class="n">rnorm</span> <span class="o">-</span> <span class="n">center</span><span class="p">)</span> <span class="o">**</span> <span class="mi">2</span><span class="p">)</span><span class="o">.</span><span class="n">sqrt</span><span class="p">()))</span>
-    <span class="p">)</span>
+    <span class="n">y2s</span> <span class="o">=</span> <span class="p">[</span>
+        <span class="n">r2</span> <span class="o">-</span> <span class="p">(</span><span class="n">z</span><span class="o">.</span><span class="n">real</span><span class="p">()</span> <span class="o">+</span> <span class="n">rnorm</span> <span class="o">-</span> <span class="n">center</span><span class="p">)</span> <span class="o">**</span> <span class="mi">2</span><span class="p">,</span>
+        <span class="n">r2</span> <span class="o">-</span> <span class="p">(</span><span class="n">z</span><span class="o">.</span><span class="n">real</span><span class="p">()</span> <span class="o">-</span> <span class="n">rnorm</span> <span class="o">-</span> <span class="n">center</span><span class="p">)</span> <span class="o">**</span> <span class="mi">2</span><span class="p">,</span>
+    <span class="p">]</span>
+    <span class="k">if</span> <span class="nb">all</span><span class="p">(</span><span class="n">y2</span> <span class="o">&gt;=</span> <span class="mi">0</span> <span class="k">for</span> <span class="n">y2</span> <span class="ow">in</span> <span class="n">y2s</span><span class="p">):</span>
+        <span class="n">ans</span><span class="o">.</span><span class="n">append</span><span class="p">(</span><span class="n">CC</span><span class="p">(</span><span class="n">RR</span><span class="p">(</span><span class="n">z</span><span class="o">.</span><span class="n">real</span><span class="p">()</span> <span class="o">+</span> <span class="n">rnorm</span><span class="p">),</span> <span class="n">RR</span><span class="p">(</span><span class="n">y2s</span><span class="p">[</span><span class="mi">0</span><span class="p">]</span><span class="o">.</span><span class="n">sqrt</span><span class="p">())))</span>
+        <span class="n">ans</span><span class="o">.</span><span class="n">append</span><span class="p">(</span><span class="n">CC</span><span class="p">(</span><span class="n">RR</span><span class="p">(</span><span class="n">z</span><span class="o">.</span><span class="n">real</span><span class="p">()</span> <span class="o">-</span> <span class="n">rnorm</span><span class="p">),</span> <span class="n">RR</span><span class="p">(</span><span class="n">y2s</span><span class="p">[</span><span class="mi">1</span><span class="p">]</span><span class="o">.</span><span class="n">sqrt</span><span class="p">())))</span>
+        <span class="k">return</span> <span class="n">ans</span>
+    <span class="c1"># Nearly vertical geodesic: move along the circle, by the angle rnorm / radius</span>
+    <span class="n">center</span><span class="p">,</span> <span class="n">radius</span> <span class="o">=</span> <span class="n">RR</span><span class="p">(</span><span class="n">center</span><span class="p">),</span> <span class="n">RR</span><span class="p">(</span><span class="n">r2</span><span class="p">)</span><span class="o">.</span><span class="n">sqrt</span><span class="p">()</span>
+    <span class="n">theta</span> <span class="o">=</span> <span class="p">(</span><span class="n">CC</span><span class="p">(</span><span class="n">z</span><span class="p">)</span> <span class="o">-</span> <span class="n">center</span><span class="p">)</span><span class="o">.</span><span class="n">arg</span><span class="p">()</span>
+    <span class="n">delta</span> <span class="o">=</span> <span class="n">RR</span><span class="p">(</span><span class="n">rnorm</span><span class="p">)</span> <span class="o">/</span> <span class="n">radius</span>
+    <span class="k">for</span> <span class="n">t</span> <span class="ow">in</span> <span class="p">(</span><span class="n">theta</span> <span class="o">-</span> <span class="n">delta</span><span class="p">,</span> <span class="n">theta</span> <span class="o">+</span> <span class="n">delta</span><span class="p">):</span>
+        <span class="n">ans</span><span class="o">.</span><span class="n">append</span><span class="p">(</span><span class="n">CC</span><span class="p">(</span><span class="n">center</span> <span class="o">+</span> <span class="n">radius</span> <span class="o">*</span> <span class="n">t</span><span class="o">.</span><span class="n">cos</span><span class="p">(),</span> <span class="n">radius</span> <span class="o">*</span> <span class="n">t</span><span class="o">.</span><span class="n">sin</span><span class="p">()))</span>
     <span class="k">return</span> <span class="n">ans</span></div>
 
 
@@ -836,7 +866,20 @@
                         <span class="n">z1</span><span class="p">,</span> <span class="n">z2</span> <span class="o">=</span> <span class="n">z2</span><span class="p">,</span> <span class="n">z1</span>
                     <span class="k">if</span> <span class="bp">self</span><span class="o">.</span><span class="n">is_in_fundom</span><span class="p">(</span><span class="n">z1</span><span class="p">)</span> <span class="ow">and</span> <span class="ow">not</span> <span class="bp">self</span><span class="o">.</span><span class="n">is_in_fundom</span><span class="p">(</span><span class="n">z2</span><span class="p">):</span>
                         <span class="n">intersection_candidates</span><span class="o">.</span><span class="n">append</span><span class="p">(((</span><span class="n">z1</span><span class="p">,</span> <span class="n">z2</span><span class="p">),</span> <span class="n">i</span><span class="p">,</span> <span class="p">(</span><span class="n">v1</span><span class="p">,</span> <span class="n">v2</span><span class="p">)))</span>
-            <span class="k">assert</span> <span class="nb">len</span><span class="p">(</span><span class="n">intersection_candidates</span><span class="p">)</span> <span class="o">&gt;</span> <span class="mi">0</span><span class="p">,</span> <span class="s2">"No intersection candidates!!"</span>
+            <span class="k">if</span> <span class="nb">len</span><span class="p">(</span><span class="n">intersection_candidates</span><span class="p">)</span> <span class="o">==</span> <span class="mi">0</span><span class="p">:</span>
+                <span class="c1"># The geodesic leaves the domain through a vertex: no side is</span>
+                <span class="c1"># crossed in its interior (intersect_geodesic_arcs tests open</span>
+                <span class="c1"># arcs). Continue from the point of the geodesic just past</span>
+                <span class="c1"># the vertex, moved to the domain.</span>
+                <span class="n">z2</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">_point_past_vertex</span><span class="p">(</span><span class="n">x1</span><span class="p">,</span> <span class="n">x2</span><span class="p">)</span>
+                <span class="k">assert</span> <span class="n">z2</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span><span class="p">,</span> <span class="s2">"No intersection candidates!!"</span>
+                <span class="n">t0</span><span class="p">,</span> <span class="n">g</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">find_fundom_rep</span><span class="p">(</span><span class="n">z2</span><span class="p">)</span>  <span class="c1"># g * t0 = z2</span>
+                <span class="n">g</span> <span class="o">=</span> <span class="bp">self</span><span class="p">(</span><span class="n">g</span><span class="p">)</span>
+                <span class="n">x1</span> <span class="o">=</span> <span class="n">t0</span>
+                <span class="n">x2</span> <span class="o">=</span> <span class="n">act_flt</span><span class="p">(</span><span class="n">emb</span><span class="p">((</span><span class="n">g</span><span class="o">**-</span><span class="mi">1</span><span class="p">)</span><span class="o">.</span><span class="n">quaternion_rep</span><span class="p">),</span> <span class="n">x2</span><span class="p">)</span>
+                <span class="n">verbose</span><span class="p">(</span><span class="s2">"Crossed at a vertex: x1 = </span><span class="si">%s</span><span class="s2">, x2 = </span><span class="si">%s</span><span class="s2">"</span> <span class="o">%</span> <span class="p">(</span><span class="n">x1</span><span class="p">,</span> <span class="n">x2</span><span class="p">))</span>
+                <span class="n">ans</span><span class="o">.</span><span class="n">append</span><span class="p">(</span><span class="n">ans</span><span class="p">[</span><span class="o">-</span><span class="mi">1</span><span class="p">]</span> <span class="o">*</span> <span class="n">g</span><span class="p">)</span>
+                <span class="k">continue</span>
             <span class="k">if</span> <span class="nb">len</span><span class="p">(</span><span class="n">intersection_candidates</span><span class="p">)</span> <span class="o">&gt;</span> <span class="mi">1</span><span class="p">:</span>
                 <span class="n">verbose</span><span class="p">(</span><span class="n">intersection_candidates</span><span class="p">)</span>
             <span class="n">z1</span><span class="p">,</span> <span class="n">z2</span> <span class="o">=</span> <span class="n">intersection_candidates</span><span class="p">[</span>
@@ -853,11 +896,69 @@
                     <span class="n">verbose</span><span class="p">(</span><span class="s2">"x1 = </span><span class="si">%s</span><span class="s2">, x2 = </span><span class="si">%s</span><span class="s2">"</span> <span class="o">%</span> <span class="p">(</span><span class="n">x1</span><span class="p">,</span> <span class="n">x2</span><span class="p">))</span>
                     <span class="n">ans</span><span class="o">.</span><span class="n">append</span><span class="p">(</span><span class="n">ans</span><span class="p">[</span><span class="o">-</span><span class="mi">1</span><span class="p">]</span> <span class="o">*</span> <span class="bp">self</span><span class="p">(</span><span class="n">g</span><span class="p">))</span>
                     <span class="k">break</span>  <span class="c1"># DEBUG</span>
-            <span class="k">if</span> <span class="ow">not</span> <span class="n">found</span><span class="p">:</span>
-                <span class="n">verbose</span><span class="p">(</span><span class="s2">"WARNING!!!! Did not find any to move. Continuing anyway..."</span><span class="p">)</span>
-                <span class="k">break</span>
+            <span class="c1"># Returning the matrices found so far would not cover the geodesic</span>
+            <span class="k">assert</span> <span class="n">found</span><span class="p">,</span> <span class="s2">"No side pairing moves the geodesic past the side"</span>
         <span class="k">return</span> <span class="p">[</span><span class="n">o</span><span class="o">.</span><span class="n">quaternion_rep</span> <span class="k">for</span> <span class="n">o</span> <span class="ow">in</span> <span class="n">ans</span><span class="p">]</span></div>
 
+
+    <span class="k">def</span><span class="w"> </span><span class="nf">_point_past_vertex</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">x1</span><span class="p">,</span> <span class="n">x2</span><span class="p">,</span> <span class="n">eps</span><span class="o">=</span><span class="mi">10</span><span class="o">**-</span><span class="mi">4</span><span class="p">,</span> <span class="n">tol</span><span class="o">=</span><span class="mi">10</span><span class="o">**-</span><span class="mi">10</span><span class="p">):</span>
+<span class="w">        </span><span class="sa">r</span><span class="sd">"""</span>
+<span class="sd">        The point of the geodesic arc from ``x1`` to ``x2`` just past the</span>
+<span class="sd">        vertex of the fundamental domain that lies on it, or ``None`` if no</span>
+<span class="sd">        vertex lies on it.</span>
+
+<span class="sd">        Used by :meth:`mat_list` when the geodesic leaves the fundamental</span>
+<span class="sd">        domain through a vertex. This happens, for instance, when the geodesic</span>
+<span class="sd">        is the axis of a hyperbolic element and goes through an elliptic</span>
+<span class="sd">        point that is a vertex of the domain. Then neither of the two sides</span>
+<span class="sd">        at the vertex is crossed in its interior.</span>
+
+<span class="sd">        The vertex ``v`` chosen is the one with the smallest</span>
+<span class="sd">        `d(x_1, v) + d(v, x_2) - d(x_1, x_2)` (hyperbolic distances), which</span>
+<span class="sd">        vanishes exactly for the points of the arc; it must be below ``tol``.</span>
+<span class="sd">        The point returned is at distance about ``eps`` from ``v`` (as in</span>
+<span class="sd">        :func:`perturb_point_on_arc`), on the side of ``x2``.</span>
+
+<span class="sd">        TESTS:</span>
+
+<span class="sd">        Only ``fundamental_domain`` is used; here it is the triangle with</span>
+<span class="sd">        vertices `\rho - 1`, `\rho = (1 + \sqrt{-3})/2` and `10i`::</span>
+
+<span class="sd">            sage: from types import SimpleNamespace</span>
+<span class="sd">            sage: from darmonpoints.arithgroup import ArithGroup_fuchsian_generic, geodesic_circle</span>
+<span class="sd">            sage: CC = ComplexField(100)</span>
+<span class="sd">            sage: rho = (1 + CC(-3).sqrt()) / 2</span>
+<span class="sd">            sage: G = SimpleNamespace(fundamental_domain=lambda: [rho - 1, rho, CC(0, 10)])</span>
+<span class="sd">            sage: past = ArithGroup_fuchsian_generic._point_past_vertex</span>
+<span class="sd">            sage: past(G, CC(0.1, 2), CC(0.2, 3)) is None  # no vertex on this arc</span>
+<span class="sd">            True</span>
+<span class="sd">            sage: x1 = CC(0.2, 2)</span>
+<span class="sd">            sage: c, r2 = geodesic_circle(x1, rho, False)</span>
+<span class="sd">            sage: x2 = CC(c + (r2 - 0.01).sqrt(), 0.1)  # on the geodesic of x1 and rho, past rho</span>
+<span class="sd">            sage: z = past(G, x1, x2)</span>
+<span class="sd">            sage: (z - rho).abs() &lt; 10^-3, z.real() &gt; rho.real()</span>
+<span class="sd">            (True, True)</span>
+<span class="sd">            sage: c, r2 = geodesic_circle(x1, x2, False); ((z.real() - c)^2 + z.imag()^2 - r2).abs() &lt; 10^-20</span>
+<span class="sd">            True</span>
+<span class="sd">        """</span>
+        <span class="n">CC</span> <span class="o">=</span> <span class="n">x1</span><span class="o">.</span><span class="n">parent</span><span class="p">()</span>
+
+        <span class="k">def</span><span class="w"> </span><span class="nf">dist</span><span class="p">(</span><span class="n">a</span><span class="p">,</span> <span class="n">b</span><span class="p">):</span>
+            <span class="k">return</span> <span class="p">(</span><span class="mi">1</span> <span class="o">+</span> <span class="p">(</span><span class="n">a</span> <span class="o">-</span> <span class="n">b</span><span class="p">)</span><span class="o">.</span><span class="n">norm</span><span class="p">()</span> <span class="o">/</span> <span class="p">(</span><span class="mi">2</span> <span class="o">*</span> <span class="n">a</span><span class="o">.</span><span class="n">imag</span><span class="p">()</span> <span class="o">*</span> <span class="n">b</span><span class="o">.</span><span class="n">imag</span><span class="p">()))</span><span class="o">.</span><span class="n">arccosh</span><span class="p">()</span>
+
+        <span class="n">d12</span> <span class="o">=</span> <span class="n">dist</span><span class="p">(</span><span class="n">x1</span><span class="p">,</span> <span class="n">x2</span><span class="p">)</span>
+        <span class="n">best</span> <span class="o">=</span> <span class="kc">None</span>
+        <span class="k">for</span> <span class="n">v</span> <span class="ow">in</span> <span class="bp">self</span><span class="o">.</span><span class="n">fundamental_domain</span><span class="p">():</span>
+            <span class="n">v</span> <span class="o">=</span> <span class="n">CC</span><span class="p">(</span><span class="n">v</span><span class="p">)</span>
+            <span class="n">defect</span> <span class="o">=</span> <span class="n">dist</span><span class="p">(</span><span class="n">x1</span><span class="p">,</span> <span class="n">v</span><span class="p">)</span> <span class="o">+</span> <span class="n">dist</span><span class="p">(</span><span class="n">v</span><span class="p">,</span> <span class="n">x2</span><span class="p">)</span> <span class="o">-</span> <span class="n">d12</span>
+            <span class="k">if</span> <span class="n">best</span> <span class="ow">is</span> <span class="kc">None</span> <span class="ow">or</span> <span class="n">defect</span> <span class="o">&lt;</span> <span class="n">best</span><span class="p">[</span><span class="mi">0</span><span class="p">]:</span>
+                <span class="n">best</span> <span class="o">=</span> <span class="p">(</span><span class="n">defect</span><span class="p">,</span> <span class="n">v</span><span class="p">)</span>
+        <span class="k">if</span> <span class="n">best</span> <span class="ow">is</span> <span class="kc">None</span> <span class="ow">or</span> <span class="n">best</span><span class="p">[</span><span class="mi">0</span><span class="p">]</span> <span class="o">&gt;</span> <span class="n">tol</span><span class="p">:</span>
+            <span class="k">return</span> <span class="kc">None</span>
+        <span class="n">z1</span><span class="p">,</span> <span class="n">z2</span> <span class="o">=</span> <span class="n">perturb_point_on_arc</span><span class="p">(</span><span class="n">x1</span><span class="p">,</span> <span class="n">x2</span><span class="p">,</span> <span class="n">best</span><span class="p">[</span><span class="mi">1</span><span class="p">],</span> <span class="n">eps</span><span class="p">)</span>
+        <span class="k">if</span> <span class="n">dist</span><span class="p">(</span><span class="n">z1</span><span class="p">,</span> <span class="n">x2</span><span class="p">)</span> <span class="o">&lt;</span> <span class="n">dist</span><span class="p">(</span><span class="n">z2</span><span class="p">,</span> <span class="n">x2</span><span class="p">):</span>
+            <span class="n">z1</span><span class="p">,</span> <span class="n">z2</span> <span class="o">=</span> <span class="n">z2</span><span class="p">,</span> <span class="n">z1</span>
+        <span class="k">return</span> <span class="n">z2</span>
 
     <span class="k">def</span><span class="w"> </span><span class="nf">_fix_sign</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">x</span><span class="p">,</span> <span class="n">N</span><span class="p">):</span>
 <span class="w">        </span><span class="sa">r</span><span class="sd">"""</span>
@@ -1231,6 +1332,17 @@
 
         <span class="n">O_magma</span> <span class="o">=</span> <span class="n">kwargs</span><span class="o">.</span><span class="n">pop</span><span class="p">(</span><span class="s2">"O_magma"</span><span class="p">,</span> <span class="kc">None</span><span class="p">)</span>
         <span class="n">intersection</span> <span class="o">=</span> <span class="n">kwargs</span><span class="o">.</span><span class="n">pop</span><span class="p">(</span><span class="s2">"intersection"</span><span class="p">,</span> <span class="kc">None</span><span class="p">)</span>
+        <span class="n">stored_data</span> <span class="o">=</span> <span class="n">kwargs</span><span class="o">.</span><span class="n">pop</span><span class="p">(</span><span class="s2">"stored_data"</span><span class="p">,</span> <span class="kc">None</span><span class="p">)</span>
+        <span class="k">if</span> <span class="n">stored_data</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span><span class="p">:</span>
+            <span class="c1"># Rebuild from stored data (see arithgroup_io), without Magma: the</span>
+            <span class="c1"># layout of the Magma backend, with Magma objects created lazily</span>
+            <span class="k">if</span> <span class="bp">self</span><span class="o">.</span><span class="n">_backend</span> <span class="o">==</span> <span class="s2">"pari"</span><span class="p">:</span>
+                <span class="k">raise</span> <span class="ne">ValueError</span><span class="p">(</span>
+                    <span class="s2">"Stored groups are rebuilt with the magma backend (pass a LazyMagma)"</span>
+                <span class="p">)</span>
+            <span class="bp">self</span><span class="o">.</span><span class="n">_restore_from_data</span><span class="p">(</span><span class="n">stored_data</span><span class="p">)</span>
+            <span class="nb">super</span><span class="p">()</span><span class="o">.</span><span class="fm">__init__</span><span class="p">(</span><span class="o">**</span><span class="n">kwargs</span><span class="p">)</span>
+            <span class="k">return</span>
         <span class="k">if</span> <span class="bp">self</span><span class="o">.</span><span class="n">_backend</span> <span class="o">==</span> <span class="s2">"pari"</span><span class="p">:</span>
             <span class="k">if</span> <span class="n">info_magma</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span><span class="p">:</span>
                 <span class="bp">self</span><span class="o">.</span><span class="n">B</span> <span class="o">=</span> <span class="n">info_magma</span><span class="o">.</span><span class="n">B</span>
@@ -1275,6 +1387,107 @@
             <span class="s2">"Arithmetic Group attached to rational quaternion algebra, disc = </span><span class="si">%s</span><span class="s2">, level = </span><span class="si">%s</span><span class="s2">"</span>
             <span class="o">%</span> <span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">discriminant</span><span class="p">,</span> <span class="bp">self</span><span class="o">.</span><span class="n">level</span><span class="p">)</span>
         <span class="p">)</span>
+
+    <span class="c1"># The Magma objects. For a group rebuilt from stored data they are only created (in its</span>
+    <span class="c1"># magma session, see arithgroup_io.LazyMagma) when some computation needs them.</span>
+    <span class="k">def</span><span class="w"> </span><span class="nf">_magma_object</span><span class="p">(</span><span class="n">name</span><span class="p">):</span>
+        <span class="n">key</span> <span class="o">=</span> <span class="s2">"_magma_object"</span> <span class="o">+</span> <span class="n">name</span>
+
+        <span class="k">def</span><span class="w"> </span><span class="nf">fget</span><span class="p">(</span><span class="bp">self</span><span class="p">):</span>
+            <span class="k">try</span><span class="p">:</span>
+                <span class="k">return</span> <span class="bp">self</span><span class="o">.</span><span class="vm">__dict__</span><span class="p">[</span><span class="n">key</span><span class="p">]</span>
+            <span class="k">except</span> <span class="ne">KeyError</span><span class="p">:</span>
+                <span class="k">pass</span>
+            <span class="k">if</span> <span class="s2">"_stored_data"</span> <span class="ow">not</span> <span class="ow">in</span> <span class="bp">self</span><span class="o">.</span><span class="vm">__dict__</span><span class="p">:</span>
+                <span class="k">raise</span> <span class="ne">AttributeError</span><span class="p">(</span><span class="n">name</span><span class="p">)</span>
+            <span class="bp">self</span><span class="o">.</span><span class="n">_init_magma_objects_from_stored</span><span class="p">()</span>
+            <span class="k">return</span> <span class="bp">self</span><span class="o">.</span><span class="vm">__dict__</span><span class="p">[</span><span class="n">key</span><span class="p">]</span>
+
+        <span class="k">def</span><span class="w"> </span><span class="nf">fset</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">value</span><span class="p">):</span>
+            <span class="bp">self</span><span class="o">.</span><span class="vm">__dict__</span><span class="p">[</span><span class="n">key</span><span class="p">]</span> <span class="o">=</span> <span class="n">value</span>
+
+        <span class="k">def</span><span class="w"> </span><span class="nf">fdel</span><span class="p">(</span><span class="bp">self</span><span class="p">):</span>
+            <span class="bp">self</span><span class="o">.</span><span class="vm">__dict__</span><span class="o">.</span><span class="n">pop</span><span class="p">(</span><span class="n">key</span><span class="p">,</span> <span class="kc">None</span><span class="p">)</span>
+
+        <span class="k">return</span> <span class="nb">property</span><span class="p">(</span><span class="n">fget</span><span class="p">,</span> <span class="n">fset</span><span class="p">,</span> <span class="n">fdel</span><span class="p">)</span>
+
+    <span class="n">_B_magma</span> <span class="o">=</span> <span class="n">_magma_object</span><span class="p">(</span><span class="s2">"_B_magma"</span><span class="p">)</span>
+    <span class="n">_O_magma</span> <span class="o">=</span> <span class="n">_magma_object</span><span class="p">(</span><span class="s2">"_O_magma"</span><span class="p">)</span>
+    <span class="n">_Omax_magma</span> <span class="o">=</span> <span class="n">_magma_object</span><span class="p">(</span><span class="s2">"_Omax_magma"</span><span class="p">)</span>
+    <span class="n">_F_magma</span> <span class="o">=</span> <span class="n">_magma_object</span><span class="p">(</span><span class="s2">"_F_magma"</span><span class="p">)</span>
+    <span class="n">_D_magma</span> <span class="o">=</span> <span class="n">_magma_object</span><span class="p">(</span><span class="s2">"_D_magma"</span><span class="p">)</span>
+    <span class="k">del</span> <span class="n">_magma_object</span>
+
+    <span class="k">def</span><span class="w"> </span><span class="nf">_init_magma_objects_from_stored</span><span class="p">(</span><span class="bp">self</span><span class="p">):</span>
+        <span class="n">verbose</span><span class="p">(</span><span class="s2">"Creating the Magma objects of a group rebuilt from stored data"</span><span class="p">)</span>
+        <span class="n">QQ_magma</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">magma</span><span class="o">.</span><span class="n">RationalsAsNumberField</span><span class="p">()</span>
+        <span class="n">a</span><span class="p">,</span> <span class="n">b</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">B</span><span class="o">.</span><span class="n">invariants</span><span class="p">()</span>
+        <span class="n">B_magma</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">magma</span><span class="o">.</span><span class="n">QuaternionAlgebra</span><span class="p">(</span><span class="s2">"</span><span class="si">%s</span><span class="s2">"</span> <span class="o">%</span> <span class="n">QQ_magma</span><span class="o">.</span><span class="n">name</span><span class="p">(),</span> <span class="n">a</span><span class="p">,</span> <span class="n">b</span><span class="p">)</span>
+        <span class="bp">self</span><span class="o">.</span><span class="n">_B_magma</span> <span class="o">=</span> <span class="n">B_magma</span>
+        <span class="bp">self</span><span class="o">.</span><span class="n">_Omax_magma</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">magma</span><span class="o">.</span><span class="n">Order</span><span class="p">(</span>
+            <span class="p">[</span><span class="n">B_magma</span><span class="p">(</span><span class="nb">list</span><span class="p">(</span><span class="n">o</span><span class="p">))</span> <span class="k">for</span> <span class="n">o</span> <span class="ow">in</span> <span class="bp">self</span><span class="o">.</span><span class="n">_stored_Omax_basis</span><span class="p">]</span>
+        <span class="p">)</span>
+        <span class="bp">self</span><span class="o">.</span><span class="n">_O_magma</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">magma</span><span class="o">.</span><span class="n">Order</span><span class="p">([</span><span class="n">B_magma</span><span class="p">(</span><span class="nb">list</span><span class="p">(</span><span class="n">o</span><span class="p">))</span> <span class="k">for</span> <span class="n">o</span> <span class="ow">in</span> <span class="bp">self</span><span class="o">.</span><span class="n">_stored_O_basis</span><span class="p">])</span>
+        <span class="bp">self</span><span class="o">.</span><span class="n">_F_magma</span> <span class="o">=</span> <span class="n">B_magma</span><span class="o">.</span><span class="n">BaseRing</span><span class="p">()</span>
+        <span class="bp">self</span><span class="o">.</span><span class="n">_D_magma</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">magma</span><span class="o">.</span><span class="n">UnitDisc</span><span class="p">(</span><span class="n">Precision</span><span class="o">=</span><span class="mi">1000</span><span class="p">)</span>
+
+    <span class="k">def</span><span class="w"> </span><span class="nf">_restore_from_data</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">data</span><span class="p">):</span>
+<span class="w">        </span><span class="sa">r</span><span class="sd">"""</span>
+<span class="sd">        Set the attributes of the group from the data of arithgroup_io.export_arithgroup.</span>
+<span class="sd">        """</span>
+        <span class="kn">from</span><span class="w"> </span><span class="nn">.arithgroup_io</span><span class="w"> </span><span class="kn">import</span> <span class="p">(</span>
+            <span class="n">decode_complex</span><span class="p">,</span>
+            <span class="n">decode_quaternion</span><span class="p">,</span>
+            <span class="n">decode_rational</span><span class="p">,</span>
+            <span class="n">decode_real</span><span class="p">,</span>
+            <span class="n">decode_real_matrix</span><span class="p">,</span>
+        <span class="p">)</span>
+
+        <span class="bp">self</span><span class="o">.</span><span class="n">_stored_data</span> <span class="o">=</span> <span class="n">data</span>
+        <span class="n">a</span><span class="p">,</span> <span class="n">b</span> <span class="o">=</span> <span class="p">[</span><span class="n">decode_rational</span><span class="p">(</span><span class="n">x</span><span class="p">)</span> <span class="k">for</span> <span class="n">x</span> <span class="ow">in</span> <span class="n">data</span><span class="p">[</span><span class="s2">"abtuple"</span><span class="p">]]</span>
+        <span class="bp">self</span><span class="o">.</span><span class="n">B</span> <span class="o">=</span> <span class="n">QuaternionAlgebra</span><span class="p">(</span><span class="n">a</span><span class="p">,</span> <span class="n">b</span><span class="p">)</span>
+        <span class="k">if</span> <span class="bp">self</span><span class="o">.</span><span class="n">B</span><span class="o">.</span><span class="n">discriminant</span><span class="p">()</span> <span class="o">!=</span> <span class="bp">self</span><span class="o">.</span><span class="n">discriminant</span><span class="p">:</span>
+            <span class="k">raise</span> <span class="ne">ValueError</span><span class="p">(</span><span class="s2">"Error while constructing quaternion algebra"</span><span class="p">)</span>
+        <span class="n">B</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">B</span>
+        <span class="bp">self</span><span class="o">.</span><span class="n">_stored_O_basis</span> <span class="o">=</span> <span class="p">[</span><span class="n">decode_quaternion</span><span class="p">(</span><span class="n">B</span><span class="p">,</span> <span class="n">v</span><span class="p">)</span> <span class="k">for</span> <span class="n">v</span> <span class="ow">in</span> <span class="n">data</span><span class="p">[</span><span class="s2">"O_basis"</span><span class="p">]]</span>
+        <span class="bp">self</span><span class="o">.</span><span class="n">_stored_Omax_basis</span> <span class="o">=</span> <span class="p">[</span><span class="n">decode_quaternion</span><span class="p">(</span><span class="n">B</span><span class="p">,</span> <span class="n">v</span><span class="p">)</span> <span class="k">for</span> <span class="n">v</span> <span class="ow">in</span> <span class="n">data</span><span class="p">[</span><span class="s2">"Omax_basis"</span><span class="p">]]</span>
+        <span class="c1"># An ideal of ZZ, as computed by order_discriminant from the Magma order</span>
+        <span class="bp">self</span><span class="o">.</span><span class="n">_stored_order_discriminant</span> <span class="o">=</span> <span class="n">ZZ</span><span class="o">.</span><span class="n">ideal</span><span class="p">(</span><span class="n">ZZ</span><span class="p">(</span><span class="n">data</span><span class="p">[</span><span class="s2">"order_discriminant"</span><span class="p">]))</span>
+        <span class="bp">self</span><span class="o">.</span><span class="n">O</span> <span class="o">=</span> <span class="n">B</span><span class="o">.</span><span class="n">quaternion_order</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">_stored_O_basis</span><span class="p">)</span>
+
+        <span class="c1"># The splitting at infinity, set before anything calls _splitting_at_infinity</span>
+        <span class="n">split</span> <span class="o">=</span> <span class="n">data</span><span class="p">[</span><span class="s2">"splitting_at_infinity"</span><span class="p">]</span>
+        <span class="n">prec</span> <span class="o">=</span> <span class="nb">int</span><span class="p">(</span><span class="n">split</span><span class="p">[</span><span class="s2">"prec"</span><span class="p">])</span>
+        <span class="n">RRp</span> <span class="o">=</span> <span class="n">RealField</span><span class="p">(</span><span class="n">prec</span><span class="p">)</span>
+        <span class="bp">self</span><span class="o">.</span><span class="n">_II_inf</span> <span class="o">=</span> <span class="n">decode_real_matrix</span><span class="p">(</span><span class="n">split</span><span class="p">[</span><span class="s2">"I"</span><span class="p">],</span> <span class="n">prec</span><span class="p">)</span>
+        <span class="bp">self</span><span class="o">.</span><span class="n">_JJ_inf</span> <span class="o">=</span> <span class="n">decode_real_matrix</span><span class="p">(</span><span class="n">split</span><span class="p">[</span><span class="s2">"J"</span><span class="p">],</span> <span class="n">prec</span><span class="p">)</span>
+        <span class="bp">self</span><span class="o">.</span><span class="n">_KK_inf</span> <span class="o">=</span> <span class="n">decode_real_matrix</span><span class="p">(</span><span class="n">split</span><span class="p">[</span><span class="s2">"K"</span><span class="p">],</span> <span class="n">prec</span><span class="p">)</span>
+        <span class="bp">self</span><span class="o">.</span><span class="n">_11_inf</span> <span class="o">=</span> <span class="n">matrix</span><span class="p">(</span><span class="n">RRp</span><span class="p">,</span> <span class="mi">2</span><span class="p">,</span> <span class="mi">2</span><span class="p">,</span> <span class="mi">1</span><span class="p">)</span>
+        <span class="bp">self</span><span class="o">.</span><span class="n">rimg</span> <span class="o">=</span> <span class="n">RRp</span><span class="p">(</span><span class="mi">1</span><span class="p">)</span>
+        <span class="bp">self</span><span class="o">.</span><span class="n">F_into_RR</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">F</span><span class="o">.</span><span class="n">hom</span><span class="p">([</span><span class="bp">self</span><span class="o">.</span><span class="n">rimg</span><span class="p">],</span> <span class="n">check</span><span class="o">=</span><span class="kc">False</span><span class="p">)</span>
+        <span class="bp">self</span><span class="o">.</span><span class="n">_prec_inf</span> <span class="o">=</span> <span class="n">prec</span>
+
+        <span class="bp">self</span><span class="o">.</span><span class="n">pi</span> <span class="o">=</span> <span class="mi">4</span> <span class="o">*</span> <span class="n">RealField</span><span class="p">(</span><span class="mi">800</span><span class="p">)(</span><span class="mi">1</span><span class="p">)</span><span class="o">.</span><span class="n">arctan</span><span class="p">()</span>
+        <span class="bp">self</span><span class="o">.</span><span class="n">_fundamental_domain</span> <span class="o">=</span> <span class="p">[</span><span class="n">decode_complex</span><span class="p">(</span><span class="n">v</span><span class="p">)</span> <span class="k">for</span> <span class="n">v</span> <span class="ow">in</span> <span class="n">data</span><span class="p">[</span><span class="s2">"fundamental_domain"</span><span class="p">]]</span>
+        <span class="bp">self</span><span class="o">.</span><span class="n">Ugens</span> <span class="o">=</span> <span class="p">[</span><span class="n">decode_quaternion</span><span class="p">(</span><span class="n">B</span><span class="p">,</span> <span class="n">v</span><span class="p">)</span> <span class="k">for</span> <span class="n">v</span> <span class="ow">in</span> <span class="n">data</span><span class="p">[</span><span class="s2">"Ugens"</span><span class="p">]]</span>
+        <span class="bp">self</span><span class="o">.</span><span class="n">Uside</span> <span class="o">=</span> <span class="p">[</span><span class="n">decode_quaternion</span><span class="p">(</span><span class="n">B</span><span class="p">,</span> <span class="n">v</span><span class="p">)</span> <span class="k">for</span> <span class="n">v</span> <span class="ow">in</span> <span class="n">data</span><span class="p">[</span><span class="s2">"Uside"</span><span class="p">]]</span>
+        <span class="bp">self</span><span class="o">.</span><span class="n">F_unit_offset</span> <span class="o">=</span> <span class="n">ZZ</span><span class="p">(</span><span class="n">data</span><span class="p">[</span><span class="s2">"F_unit_offset"</span><span class="p">])</span>
+        <span class="bp">self</span><span class="o">.</span><span class="n">ngquats</span> <span class="o">=</span> <span class="n">ZZ</span><span class="p">(</span><span class="n">data</span><span class="p">[</span><span class="s2">"ngquats"</span><span class="p">])</span>
+        <span class="bp">self</span><span class="o">.</span><span class="n">gquats</span> <span class="o">=</span> <span class="p">[</span><span class="kc">None</span><span class="p">]</span> <span class="o">+</span> <span class="p">[</span><span class="n">decode_quaternion</span><span class="p">(</span><span class="n">B</span><span class="p">,</span> <span class="n">v</span><span class="p">)</span> <span class="k">for</span> <span class="n">v</span> <span class="ow">in</span> <span class="n">data</span><span class="p">[</span><span class="s2">"gquats"</span><span class="p">]]</span>
+        <span class="bp">self</span><span class="o">.</span><span class="n">findex</span> <span class="o">=</span> <span class="p">[</span><span class="n">ZZ</span><span class="p">(</span><span class="n">i</span><span class="p">)</span> <span class="k">for</span> <span class="n">i</span> <span class="ow">in</span> <span class="n">data</span><span class="p">[</span><span class="s2">"findex"</span><span class="p">]]</span>
+        <span class="bp">self</span><span class="o">.</span><span class="n">fdargs</span> <span class="o">=</span> <span class="p">[</span><span class="n">decode_real</span><span class="p">(</span><span class="n">v</span><span class="p">)</span> <span class="k">for</span> <span class="n">v</span> <span class="ow">in</span> <span class="n">data</span><span class="p">[</span><span class="s2">"fdargs"</span><span class="p">]]</span>
+        <span class="bp">self</span><span class="o">.</span><span class="n">minus_one_long</span> <span class="o">=</span> <span class="p">[</span><span class="n">ZZ</span><span class="p">(</span><span class="n">i</span><span class="p">)</span> <span class="k">for</span> <span class="n">i</span> <span class="ow">in</span> <span class="n">data</span><span class="p">[</span><span class="s2">"minus_one_long"</span><span class="p">]]</span>
+        <span class="bp">self</span><span class="o">.</span><span class="n">translate</span> <span class="o">=</span> <span class="p">[</span><span class="kc">None</span><span class="p">]</span> <span class="o">+</span> <span class="p">[[</span><span class="n">ZZ</span><span class="p">(</span><span class="n">i</span><span class="p">)</span> <span class="k">for</span> <span class="n">i</span> <span class="ow">in</span> <span class="n">w</span><span class="p">]</span> <span class="k">for</span> <span class="n">w</span> <span class="ow">in</span> <span class="n">data</span><span class="p">[</span><span class="s2">"translate"</span><span class="p">]]</span>
+        <span class="bp">self</span><span class="o">.</span><span class="n">translate_inv</span> <span class="o">=</span> <span class="p">[</span><span class="kc">None</span><span class="p">]</span> <span class="o">+</span> <span class="p">[</span>
+            <span class="p">[</span><span class="o">-</span><span class="n">o</span> <span class="k">for</span> <span class="n">o</span> <span class="ow">in</span> <span class="nb">reversed</span><span class="p">(</span><span class="n">trans</span><span class="p">)]</span> <span class="k">for</span> <span class="n">trans</span> <span class="ow">in</span> <span class="bp">self</span><span class="o">.</span><span class="n">translate</span><span class="p">[</span><span class="mi">1</span><span class="p">:]</span>
+        <span class="p">]</span>
+        <span class="bp">self</span><span class="o">.</span><span class="n">_relation_words</span> <span class="o">=</span> <span class="p">[[</span><span class="n">ZZ</span><span class="p">(</span><span class="n">i</span><span class="p">)</span> <span class="k">for</span> <span class="n">i</span> <span class="ow">in</span> <span class="n">w</span><span class="p">]</span> <span class="k">for</span> <span class="n">w</span> <span class="ow">in</span> <span class="n">data</span><span class="p">[</span><span class="s2">"relation_words"</span><span class="p">]]</span>
+        <span class="n">emb</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">get_archimedean_embedding</span><span class="p">(</span><span class="n">prec</span><span class="p">)</span>
+        <span class="bp">self</span><span class="o">.</span><span class="n">embgquats</span> <span class="o">=</span> <span class="p">[</span><span class="kc">None</span><span class="p">]</span> <span class="o">+</span> <span class="p">[</span><span class="n">emb</span><span class="p">(</span><span class="n">g</span><span class="p">)</span> <span class="k">for</span> <span class="n">g</span> <span class="ow">in</span> <span class="bp">self</span><span class="o">.</span><span class="n">gquats</span><span class="p">[</span><span class="mi">1</span><span class="p">:]]</span>
+        <span class="bp">self</span><span class="o">.</span><span class="n">_gens</span> <span class="o">=</span> <span class="p">[</span>
+            <span class="bp">self</span><span class="o">.</span><span class="n">element_class</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">quaternion_rep</span><span class="o">=</span><span class="n">g</span><span class="p">,</span> <span class="n">word_rep</span><span class="o">=</span><span class="p">[</span><span class="n">i</span> <span class="o">+</span> <span class="mi">1</span><span class="p">],</span> <span class="n">check</span><span class="o">=</span><span class="kc">False</span><span class="p">)</span>
+            <span class="k">for</span> <span class="n">i</span><span class="p">,</span> <span class="n">g</span> <span class="ow">in</span> <span class="nb">enumerate</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">Ugens</span><span class="p">)</span>
+        <span class="p">]</span>
 
     <span class="k">def</span><span class="w"> </span><span class="nf">_init_geometric_data</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="o">**</span><span class="n">kwargs</span><span class="p">):</span>  <span class="c1"># rationalquaternion</span>
         <span class="k">if</span> <span class="bp">self</span><span class="o">.</span><span class="n">_is_pari_backend</span><span class="p">():</span>
@@ -1504,6 +1717,28 @@
 <div class="viewcode-block" id="ArithGroup_rationalquaternion.compute_quadratic_embedding">
 <a class="viewcode-back" href="../../arithmeticgroups.html#darmonpoints.arithgroup.ArithGroup_rationalquaternion.compute_quadratic_embedding">[docs]</a>
     <span class="k">def</span><span class="w"> </span><span class="nf">compute_quadratic_embedding</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">D</span><span class="p">,</span> <span class="o">**</span><span class="n">kwargs</span><span class="p">):</span>
+<span class="w">        </span><span class="sa">r</span><span class="sd">"""</span>
+<span class="sd">        The image of `\sqrt{D}` under an optimal embedding of the maximal order of</span>
+<span class="sd">        `\QQ(\sqrt{D})` into the order (computed with PARI or with Magma, as the group).</span>
+
+<span class="sd">        A non-fundamental discriminant `D = d_K f^2` stands for the order of conductor `f`</span>
+<span class="sd">        (see :func:`darmonpoints.util.discriminant_conductor`), which this does not embed;</span>
+<span class="sd">        an optimal embedding of it has to be given to ``embed_order`` as</span>
+<span class="sd">        ``quadratic_embedding``::</span>
+
+<span class="sd">            sage: from darmonpoints.arithgroup import ArithGroup_rationalquaternion</span>
+<span class="sd">            sage: ArithGroup_rationalquaternion.compute_quadratic_embedding(None, 588)</span>
+<span class="sd">            Traceback (most recent call last):</span>
+<span class="sd">            ...</span>
+<span class="sd">            NotImplementedError: Only the maximal order of Q(sqrt(588)) is embedded, not the order of discriminant 588 (conductor 7); pass an optimal embedding of it as quadratic_embedding</span>
+<span class="sd">        """</span>
+        <span class="n">f</span> <span class="o">=</span> <span class="n">discriminant_conductor</span><span class="p">(</span><span class="n">D</span><span class="p">)[</span><span class="mi">1</span><span class="p">]</span>
+        <span class="k">if</span> <span class="n">f</span> <span class="o">!=</span> <span class="mi">1</span><span class="p">:</span>
+            <span class="k">raise</span> <span class="ne">NotImplementedError</span><span class="p">(</span>
+                <span class="s2">"Only the maximal order of Q(sqrt(</span><span class="si">%s</span><span class="s2">)) is embedded, not the order of discriminant </span><span class="si">%s</span><span class="s2">"</span>
+                <span class="s2">" (conductor </span><span class="si">%s</span><span class="s2">); pass an optimal embedding of it as quadratic_embedding"</span>
+                <span class="o">%</span> <span class="p">(</span><span class="n">D</span><span class="p">,</span> <span class="n">D</span><span class="p">,</span> <span class="n">f</span><span class="p">)</span>
+            <span class="p">)</span>
         <span class="k">if</span> <span class="bp">self</span><span class="o">.</span><span class="n">_is_pari_backend</span><span class="p">():</span>
             <span class="c1"># Image of sqrt(D) under an embedding of the maximal order of</span>
             <span class="c1"># QQ(sqrt(D)) into the order.</span>
@@ -1539,11 +1774,72 @@
         <span class="bp">self</span><span class="p">,</span> <span class="n">p</span><span class="p">,</span> <span class="n">D</span><span class="p">,</span> <span class="n">prec</span><span class="p">,</span> <span class="n">outfile</span><span class="o">=</span><span class="kc">None</span><span class="p">,</span> <span class="n">return_all</span><span class="o">=</span><span class="kc">False</span><span class="p">,</span> <span class="n">extra_conductor</span><span class="o">=</span><span class="mi">1</span><span class="p">,</span> <span class="o">**</span><span class="n">kwargs</span>
     <span class="p">):</span>
 <span class="w">        </span><span class="sa">r</span><span class="sd">"""</span>
-<span class="sd">        sage: from darmonpoints.sarithgroup import BigArithGroup</span>
-<span class="sd">        sage: GS = BigArithGroup(23, 6, 1, outfile='/dev/null')</span>
-<span class="sd">        sage: gamma, tau = GS.Gn.embed_order(23, 20, 20, outfile='/dev/null')</span>
-<span class="sd">        sage: gamma.quaternion_rep.reduced_norm()</span>
-<span class="sd">        1</span>
+<span class="sd">        The fixed point ``tau`` and the generator ``gamma`` of the stabilizer, in the group,</span>
+<span class="sd">        of an embedding of a quadratic order of `K = \QQ(\sqrt{D})`.</span>
+
+<span class="sd">        The embedding ``phi`` is given by the image ``quadratic_embedding`` of `\sqrt{D}`</span>
+<span class="sd">        (computed by ``compute_quadratic_embedding``, for the maximal order, if it is not</span>
+<span class="sd">        given). The order embedded optimally by ``phi``, `\ZZ + c O_K`, is found from it:</span>
+<span class="sd">        its conductor `c` is the smallest positive integer with `\phi(c w) \in R` (`w` the</span>
+<span class="sd">        generator of `O_K`). It is 1 for an optimal embedding of `O_K`, and `f` for an</span>
+<span class="sd">        optimal embedding of the order `O_D` of a non-fundamental discriminant</span>
+<span class="sd">        `D = d_K f^2`. ``gamma`` is the image of the smallest power of the fundamental unit</span>
+<span class="sd">        (squared if of norm -1) in the order of conductor ``c * extra_conductor``.</span>
+
+<span class="sd">        EXAMPLES::</span>
+
+<span class="sd">            sage: from darmonpoints.sarithgroup import BigArithGroup</span>
+<span class="sd">            sage: GS = BigArithGroup(23, 6, 1, outfile='/dev/null')</span>
+<span class="sd">            sage: gamma, tau = GS.Gn.embed_order(23, 5, 20, outfile='/dev/null')</span>
+<span class="sd">            sage: gamma.quaternion_rep.reduced_norm()</span>
+<span class="sd">            1</span>
+
+<span class="sd">        A non-fundamental discriminant such as `20 = 5 \cdot 2^2` stands for the order of</span>
+<span class="sd">        conductor 2 of `\QQ(\sqrt{5})`, whose optimal embeddings are not computed here (see</span>
+<span class="sd">        ``compute_quadratic_embedding``)::</span>
+
+<span class="sd">            sage: GS.Gn.embed_order(23, 20, 20, outfile='/dev/null')</span>
+<span class="sd">            Traceback (most recent call last):</span>
+<span class="sd">            ...</span>
+<span class="sd">            NotImplementedError: Only the maximal order of Q(sqrt(20)) is embedded, not the order of discriminant 20 (conductor 2); pass an optimal embedding of it as quadratic_embedding</span>
+
+<span class="sd">        An optimal embedding of the order of conductor 7 of `\QQ(\sqrt{3})`, of</span>
+<span class="sd">        discriminant `588 = 12 \cdot 7^2`: the embedding of `\ZZ[\sqrt{3}]` conjugated by an</span>
+<span class="sd">        element of norm 7 (as 7 is inert in `\QQ(\sqrt{3})`, `\sqrt{3}` is no longer sent</span>
+<span class="sd">        into the order)::</span>
+
+<span class="sd">            sage: G = BigArithGroup(5, 6, 1, use_shapiro=False, outfile='/dev/null')</span>
+<span class="sd">            sage: GG = G.large_group()</span>
+<span class="sd">            sage: s = GG.compute_quadratic_embedding(3)</span>
+<span class="sd">            sage: x = next(a * 14 * s * a**-1 for a in GG.get_hecke_reps(7) if not GG._is_in_order(a * s * a**-1))</span>
+<span class="sd">            sage: x**2, GG._is_in_order(x / 2), GG._is_in_order(x / 14)</span>
+<span class="sd">            (588, True, False)</span>
+<span class="sd">            sage: gamma, tau = GG.embed_order(5, 588, 20, quadratic_embedding=x, outfile='/dev/null')</span>
+<span class="sd">            sage: g = gamma.quaternion_rep</span>
+<span class="sd">            sage: g * x == x * g, g.reduced_norm(), g.reduced_trace()</span>
+<span class="sd">            (True, 1, 194)</span>
+
+<span class="sd">        This is the image of `(2 + \sqrt{3})^4 = 97 + 4 \sqrt{588}`, the smallest power of the</span>
+<span class="sd">        fundamental unit in the order of conductor 7. For the optimal embedding of</span>
+<span class="sd">        `\ZZ[\sqrt{3}]` it is `2 + \sqrt{3}` itself::</span>
+
+<span class="sd">            sage: gamma, tau = GG.embed_order(5, 12, 20, quadratic_embedding=2 * s, outfile='/dev/null')</span>
+<span class="sd">            sage: gamma.quaternion_rep.reduced_trace()</span>
+<span class="sd">            4</span>
+
+<span class="sd">        The same with a group computed by Magma::</span>
+
+<span class="sd">            sage: # optional - magma</span>
+<span class="sd">            sage: G = BigArithGroup(5, 6, 1, magma=Magma(), use_shapiro=False, outfile='/dev/null')</span>
+<span class="sd">            sage: GG = G.large_group()</span>
+<span class="sd">            sage: s = GG.compute_quadratic_embedding(3)</span>
+<span class="sd">            sage: x = next(a * 14 * s * a**-1 for a in GG.get_hecke_reps(7) if not GG._is_in_order(a * s * a**-1))</span>
+<span class="sd">            sage: x**2, GG._is_in_order(x / 2), GG._is_in_order(x / 14)</span>
+<span class="sd">            (588, True, False)</span>
+<span class="sd">            sage: gamma, tau = GG.embed_order(5, 588, 20, quadratic_embedding=x, outfile='/dev/null')</span>
+<span class="sd">            sage: g = gamma.quaternion_rep</span>
+<span class="sd">            sage: g * x == x * g, g.reduced_norm(), g.reduced_trace()</span>
+<span class="sd">            (True, 1, 194)</span>
 <span class="sd">        """</span>
         <span class="n">mu</span> <span class="o">=</span> <span class="n">kwargs</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"quadratic_embedding"</span><span class="p">,</span> <span class="kc">None</span><span class="p">)</span>
         <span class="k">if</span> <span class="n">mu</span> <span class="ow">is</span> <span class="kc">None</span><span class="p">:</span>
@@ -1584,7 +1880,22 @@
         <span class="n">fwrite</span><span class="p">(</span><span class="s2">"# w is </span><span class="si">%s</span><span class="s2">"</span> <span class="o">%</span> <span class="n">w</span><span class="p">,</span> <span class="n">outfile</span><span class="p">)</span>
         <span class="n">fwrite</span><span class="p">(</span><span class="s2">"# w_K satisfies: </span><span class="si">%s</span><span class="s2">"</span> <span class="o">%</span> <span class="n">w</span><span class="o">.</span><span class="n">minpoly</span><span class="p">(),</span> <span class="n">outfile</span><span class="p">)</span>
         <span class="n">fwrite</span><span class="p">(</span><span class="s2">"# Cp has precision: </span><span class="si">%s</span><span class="s2">"</span> <span class="o">%</span> <span class="n">Cp</span><span class="o">.</span><span class="n">precision_cap</span><span class="p">(),</span> <span class="n">outfile</span><span class="p">)</span>
-        <span class="k">assert</span> <span class="bp">self</span><span class="o">.</span><span class="n">_is_in_order</span><span class="p">(</span><span class="n">phi</span><span class="p">(</span><span class="n">w</span><span class="p">))</span>
+        <span class="c1"># The conductor of the order embedded optimally by phi: phi(c * w) is in R for c</span>
+        <span class="c1"># dividing the index of Z[sqrt(D)] in O_K (or twice it, if phi(sqrt(D)) is not in R)</span>
+        <span class="n">conductor</span> <span class="o">=</span> <span class="nb">next</span><span class="p">(</span>
+            <span class="p">(</span><span class="n">c</span> <span class="k">for</span> <span class="n">c</span> <span class="ow">in</span> <span class="n">ZZ</span><span class="p">(</span><span class="mi">2</span> <span class="o">*</span> <span class="n">r1</span><span class="p">)</span><span class="o">.</span><span class="n">abs</span><span class="p">()</span><span class="o">.</span><span class="n">divisors</span><span class="p">()</span> <span class="k">if</span> <span class="bp">self</span><span class="o">.</span><span class="n">_is_in_order</span><span class="p">(</span><span class="n">phi</span><span class="p">(</span><span class="n">c</span> <span class="o">*</span> <span class="n">w</span><span class="p">))),</span>
+            <span class="kc">None</span><span class="p">,</span>
+        <span class="p">)</span>
+        <span class="k">if</span> <span class="n">conductor</span> <span class="ow">is</span> <span class="kc">None</span><span class="p">:</span>  <span class="c1"># AssertionError, as the assert this replaces (callers catch it)</span>
+            <span class="k">raise</span> <span class="ne">AssertionError</span><span class="p">(</span>
+                <span class="s2">"The quadratic embedding does not map an order of K = Q(sqrt(</span><span class="si">%s</span><span class="s2">)) into the order"</span>
+                <span class="o">%</span> <span class="n">D</span>
+            <span class="p">)</span>
+        <span class="k">if</span> <span class="n">conductor</span> <span class="o">!=</span> <span class="mi">1</span><span class="p">:</span>
+            <span class="n">fwrite</span><span class="p">(</span>
+                <span class="s2">"# Optimal embedding of the order of conductor </span><span class="si">%s</span><span class="s2">"</span> <span class="o">%</span> <span class="n">conductor</span><span class="p">,</span> <span class="n">outfile</span>
+            <span class="p">)</span>
+        <span class="n">extra_conductor</span> <span class="o">=</span> <span class="n">conductor</span> <span class="o">*</span> <span class="n">ZZ</span><span class="p">(</span><span class="n">extra_conductor</span><span class="p">)</span>
 
         <span class="n">iotap</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">get_embedding</span><span class="p">(</span><span class="n">prec</span><span class="p">)</span>
 
@@ -1973,8 +2284,11 @@
                 <span class="n">z1</span><span class="p">,</span> <span class="n">z2</span> <span class="o">=</span> <span class="n">perturb_point_on_arc</span><span class="p">(</span><span class="n">x1</span><span class="p">,</span> <span class="n">x2</span><span class="p">,</span> <span class="n">z</span><span class="p">,</span> <span class="n">eps</span><span class="p">)</span>
                 <span class="k">if</span> <span class="ow">not</span> <span class="bp">self</span><span class="o">.</span><span class="n">is_in_fundom</span><span class="p">(</span><span class="n">z1</span><span class="p">):</span>
                     <span class="n">z1</span><span class="p">,</span> <span class="n">z2</span> <span class="o">=</span> <span class="n">z2</span><span class="p">,</span> <span class="n">z1</span>
-                <span class="k">assert</span> <span class="bp">self</span><span class="o">.</span><span class="n">is_in_fundom</span><span class="p">(</span><span class="n">z1</span><span class="p">),</span> <span class="s2">"z1 and z2 are both outside of fundom!"</span>
-                <span class="k">assert</span> <span class="ow">not</span> <span class="bp">self</span><span class="o">.</span><span class="n">is_in_fundom</span><span class="p">(</span><span class="n">z2</span><span class="p">),</span> <span class="s2">"z1 and z2 are both inside of fundom!"</span>
+                <span class="k">if</span> <span class="ow">not</span> <span class="bp">self</span><span class="o">.</span><span class="n">is_in_fundom</span><span class="p">(</span><span class="n">z1</span><span class="p">)</span> <span class="ow">or</span> <span class="bp">self</span><span class="o">.</span><span class="n">is_in_fundom</span><span class="p">(</span><span class="n">z2</span><span class="p">):</span>
+                    <span class="c1"># z is close to a vertex (both perturbed points on the same</span>
+                    <span class="c1"># side of the boundary): handled below if no other</span>
+                    <span class="c1"># candidate works</span>
+                    <span class="k">continue</span>
                 <span class="n">t0</span> <span class="o">=</span> <span class="n">g</span><span class="o">**-</span><span class="mi">1</span> <span class="o">*</span> <span class="n">z2</span>
                 <span class="n">verbose</span><span class="p">(</span><span class="s2">"t0 = </span><span class="si">%s</span><span class="s2">"</span> <span class="o">%</span> <span class="n">t0</span><span class="p">)</span>
                 <span class="k">if</span> <span class="n">debug</span><span class="p">:</span>
@@ -1992,7 +2306,24 @@
                     <span class="n">ans</span><span class="o">.</span><span class="n">append</span><span class="p">(</span><span class="n">ans</span><span class="p">[</span><span class="o">-</span><span class="mi">1</span><span class="p">]</span> <span class="o">*</span> <span class="n">g</span><span class="p">)</span>
                     <span class="n">found</span> <span class="o">=</span> <span class="kc">True</span>
                     <span class="k">break</span>
-            <span class="k">assert</span> <span class="n">found</span>
+            <span class="k">if</span> <span class="ow">not</span> <span class="n">found</span><span class="p">:</span>
+                <span class="c1"># The geodesic leaves the domain so close to a vertex that the</span>
+                <span class="c1"># point just past the exit lies beyond the neighbouring tile g*D</span>
+                <span class="c1"># (seen when the geodesic passes through an elliptic point).</span>
+                <span class="c1"># Take that point (on the side of x2 of the exit, the candidate</span>
+                <span class="c1"># farthest from x1), reduce it to the domain exactly,</span>
+                <span class="c1"># h*t0 = z2, and keep both tiles g*D and h*D.</span>
+                <span class="n">z</span><span class="p">,</span> <span class="n">g</span> <span class="o">=</span> <span class="nb">max</span><span class="p">(</span><span class="n">candidate_list</span><span class="p">,</span> <span class="n">key</span><span class="o">=</span><span class="k">lambda</span> <span class="n">o</span><span class="p">:</span> <span class="p">(</span><span class="n">o</span><span class="p">[</span><span class="mi">0</span><span class="p">]</span> <span class="o">-</span> <span class="n">x1</span><span class="p">)</span><span class="o">.</span><span class="n">abs</span><span class="p">())</span>
+                <span class="n">z1</span><span class="p">,</span> <span class="n">z2</span> <span class="o">=</span> <span class="n">perturb_point_on_arc</span><span class="p">(</span><span class="n">x1</span><span class="p">,</span> <span class="n">x2</span><span class="p">,</span> <span class="n">z</span><span class="p">,</span> <span class="mi">10</span><span class="o">**-</span><span class="mi">3</span><span class="p">)</span>
+                <span class="k">if</span> <span class="p">(</span><span class="n">z1</span> <span class="o">-</span> <span class="n">x2</span><span class="p">)</span><span class="o">.</span><span class="n">abs</span><span class="p">()</span> <span class="o">&lt;</span> <span class="p">(</span><span class="n">z2</span> <span class="o">-</span> <span class="n">x2</span><span class="p">)</span><span class="o">.</span><span class="n">abs</span><span class="p">():</span>
+                    <span class="n">z1</span><span class="p">,</span> <span class="n">z2</span> <span class="o">=</span> <span class="n">z2</span><span class="p">,</span> <span class="n">z1</span>
+                <span class="n">t0</span><span class="p">,</span> <span class="n">h</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">find_fundom_rep</span><span class="p">(</span><span class="n">z2</span><span class="p">)</span>
+                <span class="n">h</span> <span class="o">=</span> <span class="bp">self</span><span class="p">(</span><span class="n">h</span><span class="p">)</span>
+                <span class="n">x1</span><span class="p">,</span> <span class="n">x2</span> <span class="o">=</span> <span class="n">t0</span><span class="p">,</span> <span class="n">h</span><span class="o">**-</span><span class="mi">1</span> <span class="o">*</span> <span class="n">x2</span>
+                <span class="n">verbose</span><span class="p">(</span><span class="s2">"x1 = </span><span class="si">%s</span><span class="s2">, x2 = </span><span class="si">%s</span><span class="s2"> (past a vertex)"</span> <span class="o">%</span> <span class="p">(</span><span class="n">x1</span><span class="p">,</span> <span class="n">x2</span><span class="p">))</span>
+                <span class="n">prev</span> <span class="o">=</span> <span class="n">ans</span><span class="p">[</span><span class="o">-</span><span class="mi">1</span><span class="p">]</span>
+                <span class="n">ans</span><span class="o">.</span><span class="n">append</span><span class="p">(</span><span class="n">prev</span> <span class="o">*</span> <span class="n">g</span><span class="p">)</span>
+                <span class="n">ans</span><span class="o">.</span><span class="n">append</span><span class="p">(</span><span class="n">prev</span> <span class="o">*</span> <span class="n">h</span><span class="p">)</span>
         <span class="k">return</span> <span class="n">ans</span></div>
 
 

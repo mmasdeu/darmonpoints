@@ -278,7 +278,7 @@
 
 <span class="kn">from</span><span class="w"> </span><span class="nn">sage.algebras.quatalg.quaternion_algebra</span><span class="w"> </span><span class="kn">import</span> <span class="n">QuaternionAlgebra</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">sage.arith.functions</span><span class="w"> </span><span class="kn">import</span> <span class="n">lcm</span>
-<span class="kn">from</span><span class="w"> </span><span class="nn">sage.arith.misc</span><span class="w"> </span><span class="kn">import</span> <span class="n">divisors</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">sage.arith.misc</span><span class="w"> </span><span class="kn">import</span> <span class="n">divisors</span><span class="p">,</span> <span class="n">fundamental_discriminant</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">sage.arith.misc</span><span class="w"> </span><span class="kn">import</span> <span class="n">kronecker</span> <span class="k">as</span> <span class="n">kronecker_symbol</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">sage.arith.misc</span><span class="w"> </span><span class="kn">import</span> <span class="n">next_prime</span><span class="p">,</span> <span class="n">valuation</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">sage.calculus.var</span><span class="w"> </span><span class="kn">import</span> <span class="n">var</span>
@@ -1537,6 +1537,34 @@
         <span class="k">return</span> <span class="p">[(</span><span class="o">-</span><span class="n">b</span> <span class="o">+</span> <span class="n">discrt</span><span class="p">)</span> <span class="o">/</span> <span class="p">(</span><span class="mi">2</span> <span class="o">*</span> <span class="n">a</span><span class="p">),</span> <span class="p">(</span><span class="o">-</span><span class="n">b</span> <span class="o">-</span> <span class="n">discrt</span><span class="p">)</span> <span class="o">/</span> <span class="p">(</span><span class="mi">2</span> <span class="o">*</span> <span class="n">a</span><span class="p">)]</span>
     <span class="k">else</span><span class="p">:</span>
         <span class="k">return</span> <span class="p">(</span><span class="o">-</span><span class="n">b</span> <span class="o">+</span> <span class="n">discrt</span><span class="p">)</span> <span class="o">/</span> <span class="p">(</span><span class="mi">2</span> <span class="o">*</span> <span class="n">a</span><span class="p">)</span></div>
+
+
+
+<div class="viewcode-block" id="discriminant_conductor">
+<a class="viewcode-back" href="../../internals.html#darmonpoints.util.discriminant_conductor">[docs]</a>
+<span class="k">def</span><span class="w"> </span><span class="nf">discriminant_conductor</span><span class="p">(</span><span class="n">D</span><span class="p">):</span>
+<span class="w">    </span><span class="sa">r</span><span class="sd">"""</span>
+<span class="sd">    The fundamental discriminant `d_K` of `K = \QQ(\sqrt{D})` and the conductor `f` of</span>
+<span class="sd">    the quadratic order that the integer ``D`` stands for.</span>
+
+<span class="sd">    If `D` is the discriminant of an order, `D = d_K f^2`, it stands for that order (of</span>
+<span class="sd">    conductor `f`, the maximal one if `D` is fundamental). Otherwise, as when `D` is a</span>
+<span class="sd">    squarefree radicand like 3, it stands for the maximal order of `K`, and `f = 1`.</span>
+
+<span class="sd">    EXAMPLES::</span>
+
+<span class="sd">        sage: from darmonpoints.util import discriminant_conductor</span>
+<span class="sd">        sage: [discriminant_conductor(D) for D in [12, 3, 5, 8, 2, 27]]</span>
+<span class="sd">        [(12, 1), (12, 1), (5, 1), (8, 1), (8, 1), (12, 1)]</span>
+<span class="sd">        sage: [discriminant_conductor(D) for D in [48, 588, 20, 392]]</span>
+<span class="sd">        [(12, 2), (12, 7), (5, 2), (8, 7)]</span>
+<span class="sd">    """</span>
+    <span class="n">D</span> <span class="o">=</span> <span class="n">ZZ</span><span class="p">(</span><span class="n">D</span><span class="p">)</span>
+    <span class="n">dK</span> <span class="o">=</span> <span class="n">ZZ</span><span class="p">(</span><span class="n">fundamental_discriminant</span><span class="p">(</span><span class="n">D</span><span class="p">))</span>
+    <span class="n">f2</span> <span class="o">=</span> <span class="n">D</span> <span class="o">/</span> <span class="n">dK</span>
+    <span class="k">if</span> <span class="n">f2</span> <span class="ow">in</span> <span class="n">ZZ</span> <span class="ow">and</span> <span class="n">ZZ</span><span class="p">(</span><span class="n">f2</span><span class="p">)</span><span class="o">.</span><span class="n">is_square</span><span class="p">():</span>
+        <span class="k">return</span> <span class="n">dK</span><span class="p">,</span> <span class="n">ZZ</span><span class="p">(</span><span class="n">f2</span><span class="p">)</span><span class="o">.</span><span class="n">sqrt</span><span class="p">()</span>
+    <span class="k">return</span> <span class="n">dK</span><span class="p">,</span> <span class="n">ZZ</span><span class="p">(</span><span class="mi">1</span><span class="p">)</span></div>
 
 
 

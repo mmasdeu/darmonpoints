@@ -759,6 +759,10 @@
             <span class="n">progress_bar</span><span class="o">=</span><span class="n">progress_bar</span><span class="p">,</span>
         <span class="p">)</span>
         <span class="n">verbose</span><span class="p">(</span><span class="s2">"integration tot_time = </span><span class="si">%s</span><span class="s2">"</span> <span class="o">%</span> <span class="n">walltime</span><span class="p">(</span><span class="n">tot_time</span><span class="p">))</span>
+        <span class="c1"># The integral is computed at the working precision, but the moments</span>
+        <span class="c1"># only determine it to precision prec + 1: label it so (the pairing</span>
+        <span class="c1"># used for prec &gt;= 150 would label it with the working precision)</span>
+        <span class="n">J</span> <span class="o">=</span> <span class="n">J</span><span class="o">.</span><span class="n">add_bigoh</span><span class="p">(</span><span class="n">prec</span> <span class="o">+</span> <span class="mi">1</span><span class="p">)</span>
         <span class="k">if</span> <span class="n">use_sage_db</span><span class="p">:</span>
             <span class="n">G</span><span class="o">.</span><span class="n">save_to_db</span><span class="p">()</span>
     <span class="k">else</span><span class="p">:</span>  <span class="c1"># not cohomological</span>

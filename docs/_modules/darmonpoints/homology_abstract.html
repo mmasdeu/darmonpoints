@@ -726,7 +726,7 @@
         <span class="p">)</span>
         <span class="k">if</span> <span class="n">hecke_reps</span> <span class="ow">is</span> <span class="kc">None</span><span class="p">:</span>
             <span class="n">hecke_reps</span> <span class="o">=</span> <span class="n">hecke_group</span><span class="o">.</span><span class="n">get_hecke_reps</span><span class="p">(</span>
-                <span class="n">l</span><span class="p">,</span> <span class="n">use_magma</span><span class="o">=</span><span class="n">use_magma</span>
+                <span class="n">l</span><span class="p">,</span> <span class="n">use_magma</span><span class="o">=</span><span class="n">use_magma</span><span class="p">,</span> <span class="n">g0</span><span class="o">=</span><span class="n">g0</span>
             <span class="p">)</span>  <span class="c1"># Assume l != p here!</span>
         <span class="c1"># verbose('Got hecke reps')</span>
         <span class="n">V</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">coefficient_module</span><span class="p">()</span>
@@ -754,7 +754,9 @@
                     <span class="c1"># t_i * gamma = delta * t_j, with delta in the small group</span>
                     <span class="n">delta</span> <span class="o">=</span> <span class="n">hecke_group</span><span class="p">(</span><span class="n">G</span><span class="o">.</span><span class="n">get_coset_ti</span><span class="p">(</span><span class="n">set_immutable</span><span class="p">(</span><span class="n">ti</span> <span class="o">*</span> <span class="n">gamma_q</span><span class="p">))[</span><span class="mi">0</span><span class="p">])</span>
                     <span class="k">for</span> <span class="n">g</span> <span class="ow">in</span> <span class="n">hecke_reps</span><span class="p">:</span>
-                        <span class="n">tg</span> <span class="o">=</span> <span class="n">hecke_group</span><span class="o">.</span><span class="n">get_hecke_ti</span><span class="p">(</span><span class="n">g</span><span class="p">,</span> <span class="n">delta</span><span class="p">,</span> <span class="n">l</span><span class="p">,</span> <span class="n">use_magma</span><span class="p">)</span>
+                        <span class="n">tg</span> <span class="o">=</span> <span class="n">hecke_group</span><span class="o">.</span><span class="n">get_hecke_ti</span><span class="p">(</span>
+                            <span class="n">g</span><span class="p">,</span> <span class="n">delta</span><span class="p">,</span> <span class="n">l</span><span class="p">,</span> <span class="n">use_magma</span><span class="p">,</span> <span class="n">reps</span><span class="o">=</span><span class="n">hecke_reps</span>
+                        <span class="p">)</span>
                         <span class="n">w</span> <span class="o">=</span> <span class="n">g</span><span class="o">.</span><span class="n">conjugate</span><span class="p">()</span> <span class="o">*</span> <span class="n">a</span>
                         <span class="n">ans</span> <span class="o">+=</span> <span class="bp">self</span><span class="p">(</span>
                             <span class="p">(</span>
@@ -777,7 +779,10 @@
         <span class="k">for</span> <span class="n">gamma</span><span class="p">,</span> <span class="n">v</span> <span class="ow">in</span> <span class="nb">zip</span><span class="p">(</span><span class="n">gammas</span><span class="p">,</span> <span class="n">c</span><span class="o">.</span><span class="n">values</span><span class="p">()):</span>
             <span class="k">for</span> <span class="n">g</span> <span class="ow">in</span> <span class="n">hecke_reps</span><span class="p">:</span>
                 <span class="n">ans</span> <span class="o">+=</span> <span class="bp">self</span><span class="p">(</span>
-                    <span class="p">(</span><span class="n">group</span><span class="o">.</span><span class="n">get_hecke_ti</span><span class="p">(</span><span class="n">g</span><span class="p">,</span> <span class="n">gamma</span><span class="p">,</span> <span class="n">l</span><span class="p">,</span> <span class="n">use_magma</span><span class="p">),</span> <span class="n">g</span><span class="o">.</span><span class="n">conjugate</span><span class="p">()</span> <span class="o">*</span> <span class="n">v</span><span class="p">)</span>
+                    <span class="p">(</span>
+                        <span class="n">group</span><span class="o">.</span><span class="n">get_hecke_ti</span><span class="p">(</span><span class="n">g</span><span class="p">,</span> <span class="n">gamma</span><span class="p">,</span> <span class="n">l</span><span class="p">,</span> <span class="n">use_magma</span><span class="p">,</span> <span class="n">reps</span><span class="o">=</span><span class="n">hecke_reps</span><span class="p">),</span>
+                        <span class="n">g</span><span class="o">.</span><span class="n">conjugate</span><span class="p">()</span> <span class="o">*</span> <span class="n">v</span><span class="p">,</span>
+                    <span class="p">)</span>
                 <span class="p">)</span>
         <span class="k">return</span> <span class="n">scale</span> <span class="o">*</span> <span class="n">ans</span></div>
 </div>

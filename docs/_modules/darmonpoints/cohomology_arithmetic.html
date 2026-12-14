@@ -408,6 +408,34 @@
 
 
 
+<div class="viewcode-block" id="lift_guard_digits">
+<a class="viewcode-back" href="../../cohomology.html#darmonpoints.cohomology_arithmetic.lift_guard_digits">[docs]</a>
+<span class="k">def</span><span class="w"> </span><span class="nf">lift_guard_digits</span><span class="p">(</span><span class="n">p</span><span class="p">,</span> <span class="n">prec</span><span class="p">):</span>
+<span class="w">    </span><span class="sa">r</span><span class="sd">"""</span>
+<span class="sd">    The number `g` of extra moments with which to lift so that integrals</span>
+<span class="sd">    against the lift are right to ``prec + 1`` digits: the smallest `g \geq 1`</span>
+<span class="sd">    with `g &gt; \lfloor \log_p(\mathrm{prec} + g) \rfloor`.</span>
+
+<span class="sd">    With `N = \mathrm{prec} + g` moments, the moment `m` is known modulo</span>
+<span class="sd">    `p^{N - m}`, and the integrals lose `\max_{m \leq N} v_p(m) = \lfloor</span>
+<span class="sd">    \log_p N \rfloor` digits (the pairing divides the moment `m` by `m`):</span>
+<span class="sd">    they are right to `N - \lfloor \log_p N \rfloor \geq \mathrm{prec} + 1`</span>
+<span class="sd">    digits.</span>
+
+<span class="sd">    EXAMPLES::</span>
+
+<span class="sd">        sage: from darmonpoints.cohomology_arithmetic import lift_guard_digits</span>
+<span class="sd">        sage: [lift_guard_digits(3, 60), lift_guard_digits(5, 60), lift_guard_digits(5, 230), lift_guard_digits(7, 20)]</span>
+<span class="sd">        [4, 3, 4, 2]</span>
+<span class="sd">    """</span>
+    <span class="n">p</span> <span class="o">=</span> <span class="n">ZZ</span><span class="p">(</span><span class="n">p</span><span class="p">)</span>
+    <span class="n">g</span> <span class="o">=</span> <span class="mi">1</span>
+    <span class="k">while</span> <span class="n">g</span> <span class="o">&lt;=</span> <span class="n">ZZ</span><span class="p">(</span><span class="n">prec</span> <span class="o">+</span> <span class="n">g</span><span class="p">)</span><span class="o">.</span><span class="n">exact_log</span><span class="p">(</span><span class="n">p</span><span class="p">):</span>
+        <span class="n">g</span> <span class="o">+=</span> <span class="mi">1</span>
+    <span class="k">return</span> <span class="n">g</span></div>
+
+
+
 <div class="viewcode-block" id="get_overconvergent_class_quaternionic">
 <a class="viewcode-back" href="../../cohomology.html#darmonpoints.cohomology_arithmetic.get_overconvergent_class_quaternionic">[docs]</a>
 <span class="k">def</span><span class="w"> </span><span class="nf">get_overconvergent_class_quaternionic</span><span class="p">(</span>
@@ -421,7 +449,19 @@
     <span class="n">use_sage_db</span><span class="o">=</span><span class="kc">False</span><span class="p">,</span>
     <span class="n">progress_bar</span><span class="o">=</span><span class="kc">False</span><span class="p">,</span>
     <span class="n">Ename</span><span class="o">=</span><span class="s2">"unknown"</span><span class="p">,</span>
+    <span class="n">guard</span><span class="o">=</span><span class="kc">None</span><span class="p">,</span>
 <span class="p">):</span>
+<span class="w">    </span><span class="sa">r</span><span class="sd">"""</span>
+<span class="sd">    The overconvergent lift of ``phiE``, with ``prec + guard`` moments.</span>
+
+<span class="sd">    The moment `m` of the lift is known modulo `p^{N - m}` (`N` the number of</span>
+<span class="sd">    moments: the filtration of overconvergent distributions). Pairing it with</span>
+<span class="sd">    `x^m / m` (as :func:`darmonpoints.integrals.integrate_H1` does) loses</span>
+<span class="sd">    `v_p(m)` digits, so the integrals are right to `N - \lfloor \log_p N</span>
+<span class="sd">    \rfloor` digits. The default ``guard`` (``lift_guard_digits(p, prec)``)</span>
+<span class="sd">    makes them right to ``prec + 1`` digits; ``guard = 0`` lifts with</span>
+<span class="sd">    ``prec`` moments.</span>
+<span class="sd">    """</span>
     <span class="k">try</span><span class="p">:</span>
         <span class="n">p</span> <span class="o">=</span> <span class="n">ZZ</span><span class="p">(</span><span class="n">P</span><span class="p">)</span>
         <span class="n">Pnorm</span> <span class="o">=</span> <span class="n">p</span>
@@ -434,7 +474,25 @@
     <span class="k">if</span> <span class="n">Pnorm</span> <span class="o">!=</span> <span class="n">p</span><span class="p">:</span>
         <span class="k">raise</span> <span class="ne">NotImplementedError</span><span class="p">(</span><span class="s2">"For now I can only work over totally split"</span><span class="p">)</span>
 
+    <span class="k">if</span> <span class="n">guard</span> <span class="ow">is</span> <span class="kc">None</span><span class="p">:</span>
+        <span class="n">guard</span> <span class="o">=</span> <span class="n">lift_guard_digits</span><span class="p">(</span><span class="n">p</span><span class="p">,</span> <span class="n">prec</span><span class="p">)</span>
+    <span class="n">prec</span> <span class="o">=</span> <span class="n">prec</span> <span class="o">+</span> <span class="n">guard</span>
     <span class="n">base_ring</span> <span class="o">=</span> <span class="n">Zp</span><span class="p">(</span><span class="n">p</span><span class="p">,</span> <span class="n">prec</span><span class="p">)</span>
+
+    <span class="c1"># The group elements act on the moments through their p-adic matrices at the</span>
+    <span class="c1"># current precision of the embedding (ArithGroupElement.matrix), which</span>
+    <span class="c1"># BigArithGroup starts at 200: raise it above the precision of the lift, or</span>
+    <span class="c1"># the moments are only right modulo p^200 (silently: the action matrices are</span>
+    <span class="c1"># stored as integers). Raised to the working precision of darmon_point</span>
+    <span class="c1"># (2 prec + 10), which darmon_point reaches anyway (it builds the homology</span>
+    <span class="c1"># cycle before the lift): with exactly prec digits, some entries (sums of</span>
+    <span class="c1"># products by the splitting matrices) are known to one digit less.</span>
+    <span class="k">try</span><span class="p">:</span>
+        <span class="n">needed</span> <span class="o">=</span> <span class="nb">max</span><span class="p">(</span><span class="mi">2</span> <span class="o">*</span> <span class="n">prec</span> <span class="o">+</span> <span class="mi">10</span><span class="p">,</span> <span class="mi">30</span><span class="p">)</span>
+        <span class="k">if</span> <span class="n">G</span><span class="o">.</span><span class="n">embedding_precision</span><span class="p">()</span> <span class="o">&lt;</span> <span class="n">needed</span><span class="p">:</span>
+            <span class="n">G</span><span class="o">.</span><span class="n">get_embedding</span><span class="p">(</span><span class="n">needed</span><span class="p">)</span>
+    <span class="k">except</span> <span class="ne">AttributeError</span><span class="p">:</span>
+        <span class="k">pass</span>
 
     <span class="n">sgninfty</span> <span class="o">=</span> <span class="s2">"plus"</span> <span class="k">if</span> <span class="n">sign_at_infinity</span> <span class="o">==</span> <span class="mi">1</span> <span class="k">else</span> <span class="s2">"minus"</span>
     <span class="n">dist_type</span> <span class="o">=</span> <span class="s2">"ps"</span> <span class="k">if</span> <span class="n">use_ps_dists</span> <span class="ow">is</span> <span class="kc">True</span> <span class="k">else</span> <span class="s2">"fm"</span>

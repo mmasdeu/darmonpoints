@@ -868,6 +868,18 @@
             <span class="n">resmul</span> <span class="o">*=</span> <span class="n">newresmul</span>
     <span class="k">if</span> <span class="n">fast</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span><span class="p">:</span>
         <span class="n">resadd</span> <span class="o">+=</span> <span class="n">_finish_pairing</span><span class="p">(</span><span class="n">fast</span><span class="p">)</span>
+    <span class="c1"># With moments in OCVn (moment m known modulo p^(n - m), n = depth - 1),</span>
+    <span class="c1"># term m of the pairing is known modulo p^(n - v_p(m)) (it is divided by</span>
+    <span class="c1"># m): the integral is right to n - floor(log_p(n)) digits. Label it so.</span>
+    <span class="k">try</span><span class="p">:</span>
+        <span class="kn">from</span><span class="w"> </span><span class="nn">.ocmodule</span><span class="w"> </span><span class="kn">import</span> <span class="n">OCVn</span>
+
+        <span class="n">V</span> <span class="o">=</span> <span class="n">cocycle</span><span class="o">.</span><span class="n">parent</span><span class="p">()</span><span class="o">.</span><span class="n">coefficient_module</span><span class="p">()</span>
+        <span class="k">if</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">V</span><span class="p">,</span> <span class="n">OCVn</span><span class="p">)</span> <span class="ow">and</span> <span class="n">V</span><span class="o">.</span><span class="n">_depth</span> <span class="o">&gt;</span> <span class="mi">1</span> <span class="ow">and</span> <span class="ow">not</span> <span class="n">G</span><span class="o">.</span><span class="n">use_shapiro</span><span class="p">():</span>
+            <span class="n">n</span> <span class="o">=</span> <span class="n">ZZ</span><span class="p">(</span><span class="n">V</span><span class="o">.</span><span class="n">_depth</span> <span class="o">-</span> <span class="mi">1</span><span class="p">)</span>
+            <span class="n">resadd</span> <span class="o">=</span> <span class="n">resadd</span><span class="o">.</span><span class="n">add_bigoh</span><span class="p">(</span><span class="n">n</span> <span class="o">-</span> <span class="n">n</span><span class="o">.</span><span class="n">exact_log</span><span class="p">(</span><span class="n">Cp</span><span class="o">.</span><span class="n">prime</span><span class="p">()))</span>
+    <span class="k">except</span> <span class="ne">AttributeError</span><span class="p">:</span>
+        <span class="k">pass</span>
     <span class="k">if</span> <span class="ow">not</span> <span class="n">multiplicative</span><span class="p">:</span>
         <span class="k">return</span> <span class="n">resadd</span><span class="p">,</span> <span class="n">resval</span><span class="p">,</span> <span class="n">resmul</span> <span class="k">if</span> <span class="n">return_valuation</span> <span class="k">else</span> <span class="n">resadd</span>
     <span class="k">else</span><span class="p">:</span>

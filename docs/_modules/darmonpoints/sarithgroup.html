@@ -575,6 +575,7 @@
             <span class="p">)</span>
         <span class="bp">self</span><span class="o">.</span><span class="n">Gn</span><span class="o">.</span><span class="n">embed</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">embed</span>
         <span class="bp">self</span><span class="o">.</span><span class="n">Gn</span><span class="o">.</span><span class="n">get_embedding</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">get_embedding</span>
+        <span class="bp">self</span><span class="o">.</span><span class="n">Gn</span><span class="o">.</span><span class="n">embedding_precision</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">embedding_precision</span>
 
         <span class="n">verbose</span><span class="p">(</span><span class="s2">"Initializing arithmetic group G(pn)..."</span><span class="p">)</span>
         <span class="n">kwargs</span><span class="p">[</span><span class="s2">"O_magma"</span><span class="p">]</span> <span class="o">=</span> <span class="n">kwargs</span><span class="o">.</span><span class="n">pop</span><span class="p">(</span><span class="s2">"GpnBasis"</span><span class="p">,</span> <span class="kc">None</span><span class="p">)</span>
@@ -600,6 +601,7 @@
         <span class="n">verbose</span><span class="p">(</span><span class="s2">"T = </span><span class="si">%s</span><span class="s2"> x difficulty"</span> <span class="o">%</span> <span class="n">RealField</span><span class="p">(</span><span class="mi">25</span><span class="p">)(</span><span class="n">t</span> <span class="o">/</span> <span class="n">difficulty</span><span class="p">))</span>
         <span class="bp">self</span><span class="o">.</span><span class="n">Gpn</span><span class="o">.</span><span class="n">get_embedding</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">get_embedding</span>
         <span class="bp">self</span><span class="o">.</span><span class="n">Gpn</span><span class="o">.</span><span class="n">embed</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">embed</span>
+        <span class="bp">self</span><span class="o">.</span><span class="n">Gpn</span><span class="o">.</span><span class="n">embedding_precision</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">embedding_precision</span>
 
         <span class="k">if</span> <span class="nb">hasattr</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">Gpn</span><span class="o">.</span><span class="n">B</span><span class="p">,</span> <span class="s2">"is_division_algebra"</span><span class="p">):</span>
             <span class="n">fwrite</span><span class="p">(</span>
@@ -610,6 +612,14 @@
             <span class="n">fwrite</span><span class="p">(</span><span class="s2">"# disc(B) = </span><span class="si">%s</span><span class="s2">"</span> <span class="o">%</span> <span class="bp">self</span><span class="o">.</span><span class="n">Gpn</span><span class="o">.</span><span class="n">B</span><span class="o">.</span><span class="n">discriminant</span><span class="p">(),</span> <span class="n">outfile</span><span class="p">)</span>
         <span class="k">else</span><span class="p">:</span>
             <span class="n">fwrite</span><span class="p">(</span><span class="s2">"# B = M_2(F)"</span><span class="p">,</span> <span class="n">outfile</span><span class="p">)</span>
+        <span class="c1"># Stored data (see arithgroup_io): the p-adic splitting has to be set before the first call</span>
+        <span class="c1"># to get_embedding, and the BT representatives before the first call to get_BT_reps</span>
+        <span class="n">padic_splitting</span> <span class="o">=</span> <span class="n">kwargs</span><span class="o">.</span><span class="n">pop</span><span class="p">(</span><span class="s2">"padic_splitting"</span><span class="p">,</span> <span class="kc">None</span><span class="p">)</span>
+        <span class="k">if</span> <span class="n">padic_splitting</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span><span class="p">:</span>
+            <span class="bp">self</span><span class="o">.</span><span class="n">Gpn</span><span class="o">.</span><span class="n">_stored_padic_splitting</span> <span class="o">=</span> <span class="n">padic_splitting</span>
+        <span class="n">BT_reps</span> <span class="o">=</span> <span class="n">kwargs</span><span class="o">.</span><span class="n">pop</span><span class="p">(</span><span class="s2">"BT_reps"</span><span class="p">,</span> <span class="kc">None</span><span class="p">)</span>
+        <span class="k">if</span> <span class="n">BT_reps</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span><span class="p">:</span>
+            <span class="bp">self</span><span class="o">.</span><span class="n">_stored_BT_reps</span> <span class="o">=</span> <span class="p">[</span><span class="n">set_immutable</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">Gn</span><span class="o">.</span><span class="n">B</span><span class="p">(</span><span class="n">o</span><span class="p">))</span> <span class="k">for</span> <span class="n">o</span> <span class="ow">in</span> <span class="n">BT_reps</span><span class="p">]</span>
         <span class="bp">self</span><span class="o">.</span><span class="n">_prec</span> <span class="o">=</span> <span class="o">-</span><span class="mi">1</span>
         <span class="n">iotap</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">get_embedding</span><span class="p">(</span><span class="mi">200</span><span class="p">)</span>
         <span class="n">fwrite</span><span class="p">(</span>
@@ -637,7 +647,11 @@
         <span class="k">if</span> <span class="ow">not</span> <span class="bp">self</span><span class="o">.</span><span class="n">use_shapiro</span><span class="p">():</span>
             <span class="n">fwrite</span><span class="p">(</span><span class="s2">"# R(p) with basis </span><span class="si">%s</span><span class="s2">"</span> <span class="o">%</span> <span class="n">basis_data_p</span><span class="p">,</span> <span class="n">outfile</span><span class="p">)</span>
             <span class="bp">self</span><span class="o">.</span><span class="n">Gpn</span><span class="o">.</span><span class="n">get_Up_reps</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">get_Up_reps</span>
-        <span class="n">wp</span> <span class="o">=</span> <span class="n">kwargs</span><span class="o">.</span><span class="n">pop</span><span class="p">(</span><span class="s2">"wp"</span><span class="p">,</span> <span class="bp">self</span><span class="o">.</span><span class="n">wp</span><span class="p">())</span>
+        <span class="n">wp</span> <span class="o">=</span> <span class="n">kwargs</span><span class="o">.</span><span class="n">pop</span><span class="p">(</span><span class="s2">"wp"</span><span class="p">,</span> <span class="kc">None</span><span class="p">)</span>
+        <span class="k">if</span> <span class="n">wp</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span><span class="p">:</span>
+            <span class="bp">self</span><span class="o">.</span><span class="n">set_wp</span><span class="p">(</span><span class="n">wp</span><span class="p">)</span>  <span class="c1"># Checks that it is valid</span>
+        <span class="k">else</span><span class="p">:</span>
+            <span class="bp">self</span><span class="o">.</span><span class="n">wp</span><span class="p">()</span>
         <span class="bp">self</span><span class="o">.</span><span class="n">BT</span> <span class="o">=</span> <span class="n">BruhatTitsTree</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">norm_p</span><span class="p">)</span>
         <span class="n">verbose</span><span class="p">(</span><span class="s2">"Done initializing arithmetic groups"</span><span class="p">)</span>
         <span class="n">verbose</span><span class="p">(</span><span class="s2">"Done initialization of BigArithmeticGroup"</span><span class="p">)</span>
@@ -765,6 +779,24 @@
                 <span class="k">return</span> <span class="bp">self</span><span class="o">.</span><span class="n">_11</span><span class="p">,</span> <span class="bp">self</span><span class="o">.</span><span class="n">Gpn</span><span class="o">.</span><span class="n">_II</span><span class="p">,</span> <span class="bp">self</span><span class="o">.</span><span class="n">Gpn</span><span class="o">.</span><span class="n">_JJ</span><span class="p">,</span> <span class="bp">self</span><span class="o">.</span><span class="n">Gpn</span><span class="o">.</span><span class="n">_KK</span>
             <span class="k">except</span> <span class="ne">AttributeError</span><span class="p">:</span>
                 <span class="k">pass</span>
+        <span class="n">old</span> <span class="o">=</span> <span class="kc">None</span>
+        <span class="k">if</span> <span class="n">prec</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span> <span class="ow">and</span> <span class="bp">self</span><span class="o">.</span><span class="n">_prec</span> <span class="o">&gt;</span> <span class="mi">0</span><span class="p">:</span>
+            <span class="n">old</span> <span class="o">=</span> <span class="nb">getattr</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">Gpn</span><span class="p">,</span> <span class="s2">"_II"</span><span class="p">,</span> <span class="kc">None</span><span class="p">),</span> <span class="nb">getattr</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">Gpn</span><span class="p">,</span> <span class="s2">"_JJ"</span><span class="p">,</span> <span class="kc">None</span><span class="p">)</span>
+        <span class="n">stored</span> <span class="o">=</span> <span class="s2">"_stored_padic_splitting"</span> <span class="ow">in</span> <span class="bp">self</span><span class="o">.</span><span class="n">Gpn</span><span class="o">.</span><span class="vm">__dict__</span>
+        <span class="k">if</span> <span class="bp">self</span><span class="o">.</span><span class="n">F</span> <span class="o">==</span> <span class="n">QQ</span> <span class="ow">and</span> <span class="n">old</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span> <span class="ow">and</span> <span class="kc">None</span> <span class="ow">not</span> <span class="ow">in</span> <span class="n">old</span> <span class="ow">and</span> <span class="ow">not</span> <span class="n">stored</span><span class="p">:</span>
+            <span class="c1"># A splitting is already in use (cached matrices, lifted cocycles):</span>
+            <span class="c1"># Hensel-lift it to the new precision. Computing a new one (Magma's</span>
+            <span class="c1"># pMatrixRing) may give a different conjugate, and mixing the two</span>
+            <span class="c1"># gives wrong values.</span>
+            <span class="n">R</span> <span class="o">=</span> <span class="n">Qp</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">p</span><span class="p">,</span> <span class="n">prec</span><span class="p">)</span>
+            <span class="n">a</span><span class="p">,</span> <span class="n">b</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">Gpn</span><span class="o">.</span><span class="n">B</span><span class="o">.</span><span class="n">invariants</span><span class="p">()</span>
+            <span class="n">I</span><span class="p">,</span> <span class="n">J</span> <span class="o">=</span> <span class="n">lift_padic_splitting</span><span class="p">(</span><span class="n">R</span><span class="p">(</span><span class="n">a</span><span class="p">),</span> <span class="n">R</span><span class="p">(</span><span class="n">b</span><span class="p">),</span> <span class="n">old</span><span class="p">[</span><span class="mi">0</span><span class="p">],</span> <span class="n">old</span><span class="p">[</span><span class="mi">1</span><span class="p">],</span> <span class="bp">self</span><span class="o">.</span><span class="n">p</span><span class="p">,</span> <span class="n">prec</span><span class="p">)</span>
+            <span class="n">K</span> <span class="o">=</span> <span class="n">I</span> <span class="o">*</span> <span class="n">J</span>
+            <span class="bp">self</span><span class="o">.</span><span class="n">Gpn</span><span class="o">.</span><span class="n">_II</span><span class="p">,</span> <span class="bp">self</span><span class="o">.</span><span class="n">Gpn</span><span class="o">.</span><span class="n">_JJ</span><span class="p">,</span> <span class="bp">self</span><span class="o">.</span><span class="n">Gpn</span><span class="o">.</span><span class="n">_KK</span> <span class="o">=</span> <span class="n">I</span><span class="p">,</span> <span class="n">J</span><span class="p">,</span> <span class="n">K</span>
+            <span class="bp">self</span><span class="o">.</span><span class="n">Gpn</span><span class="o">.</span><span class="n">_prec</span> <span class="o">=</span> <span class="n">prec</span>
+            <span class="bp">self</span><span class="o">.</span><span class="n">_F_to_local</span> <span class="o">=</span> <span class="n">QQ</span><span class="o">.</span><span class="n">hom</span><span class="p">([</span><span class="n">R</span><span class="o">.</span><span class="n">one</span><span class="p">()])</span>
+            <span class="bp">self</span><span class="o">.</span><span class="n">_11</span> <span class="o">=</span> <span class="n">I</span><span class="o">.</span><span class="n">parent</span><span class="p">()(</span><span class="mi">1</span><span class="p">)</span>
+            <span class="k">return</span> <span class="bp">self</span><span class="o">.</span><span class="n">_11</span><span class="p">,</span> <span class="n">I</span><span class="p">,</span> <span class="n">J</span><span class="p">,</span> <span class="n">K</span>
         <span class="p">(</span><span class="n">I</span><span class="p">,</span> <span class="n">J</span><span class="p">,</span> <span class="n">K</span><span class="p">),</span> <span class="n">F_to_local</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">Gpn</span><span class="o">.</span><span class="n">_compute_padic_splitting</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">ideal_p</span><span class="p">,</span> <span class="n">prec</span><span class="p">)</span>
         <span class="bp">self</span><span class="o">.</span><span class="n">_F_to_local</span> <span class="o">=</span> <span class="n">F_to_local</span>
         <span class="bp">self</span><span class="o">.</span><span class="n">_11</span> <span class="o">=</span> <span class="n">I</span><span class="o">.</span><span class="n">parent</span><span class="p">()(</span><span class="mi">1</span><span class="p">)</span>
@@ -841,6 +873,9 @@
 <a class="viewcode-back" href="../../arithmeticgroups.html#darmonpoints.sarithgroup.BigArithGroup_class.get_BT_reps">[docs]</a>
     <span class="nd">@cached_method</span>
     <span class="k">def</span><span class="w"> </span><span class="nf">get_BT_reps</span><span class="p">(</span><span class="bp">self</span><span class="p">):</span>
+        <span class="n">stored</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="vm">__dict__</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"_stored_BT_reps"</span><span class="p">)</span>
+        <span class="k">if</span> <span class="n">stored</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span><span class="p">:</span>
+            <span class="k">return</span> <span class="nb">list</span><span class="p">(</span><span class="n">stored</span><span class="p">)</span>
         <span class="n">reps</span> <span class="o">=</span> <span class="p">[</span><span class="bp">self</span><span class="o">.</span><span class="n">Gpn</span><span class="o">.</span><span class="n">B</span><span class="p">(</span><span class="mi">1</span><span class="p">)]</span> <span class="o">+</span> <span class="p">[</span><span class="kc">None</span> <span class="k">for</span> <span class="n">i</span> <span class="ow">in</span> <span class="nb">range</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">p</span><span class="p">)]</span>
         <span class="n">emb</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">get_embedding</span><span class="p">(</span><span class="mi">20</span><span class="p">)</span>
         <span class="n">matrices</span> <span class="o">=</span> <span class="p">[(</span><span class="n">i</span> <span class="o">+</span> <span class="mi">1</span><span class="p">,</span> <span class="n">matrix</span><span class="p">(</span><span class="n">QQ</span><span class="p">,</span> <span class="mi">2</span><span class="p">,</span> <span class="mi">2</span><span class="p">,</span> <span class="p">[</span><span class="n">i</span><span class="p">,</span> <span class="mi">1</span><span class="p">,</span> <span class="o">-</span><span class="mi">1</span><span class="p">,</span> <span class="mi">0</span><span class="p">]))</span> <span class="k">for</span> <span class="n">i</span> <span class="ow">in</span> <span class="nb">range</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">p</span><span class="p">)]</span>
@@ -1194,6 +1229,22 @@
             <span class="n">verbose</span><span class="p">(</span><span class="s2">"wp = </span><span class="si">%s</span><span class="s2">"</span> <span class="o">%</span> <span class="nb">list</span><span class="p">(</span><span class="n">wp</span><span class="p">))</span>
             <span class="k">return</span> <span class="n">wp</span>
         <span class="k">raise</span> <span class="ne">RuntimeError</span><span class="p">(</span><span class="s2">"Trouble finding wp by enumeration"</span><span class="p">)</span></div>
+
+
+<div class="viewcode-block" id="BigArithGroup_class.embedding_precision">
+<a class="viewcode-back" href="../../arithmeticgroups.html#darmonpoints.sarithgroup.BigArithGroup_class.embedding_precision">[docs]</a>
+    <span class="k">def</span><span class="w"> </span><span class="nf">embedding_precision</span><span class="p">(</span><span class="bp">self</span><span class="p">):</span>
+<span class="w">        </span><span class="sa">r</span><span class="sd">"""</span>
+<span class="sd">        The current precision of the `p`-adic embedding, that is, the precision</span>
+<span class="sd">        that ``embed(q, -1)`` and ``get_embedding(-1)`` use. It only grows:</span>
+<span class="sd">        ``get_embedding(prec)`` raises it to ``prec`` when ``prec`` is larger.</span>
+
+<span class="sd">        The arithmetic groups ``Gn`` and ``Gpn`` share it (it is hooked to them,</span>
+<span class="sd">        as ``embed`` and ``get_embedding``), so that their elements can resolve</span>
+<span class="sd">        the default precision of ``matrix()`` when it is called (see</span>
+<span class="sd">        ``ArithGroupElement.matrix``).</span>
+<span class="sd">        """</span>
+        <span class="k">return</span> <span class="bp">self</span><span class="o">.</span><span class="n">_prec</span></div>
 
 
 <div class="viewcode-block" id="BigArithGroup_class.get_embedding">

@@ -579,11 +579,26 @@
 
 
     <span class="k">def</span><span class="w"> </span><span class="fm">__iter__</span><span class="p">(</span><span class="bp">self</span><span class="p">):</span>
-        <span class="k">return</span> <span class="bp">self</span><span class="o">.</span><span class="n">embed</span><span class="p">(</span><span class="o">-</span><span class="mi">1</span><span class="p">)</span><span class="o">.</span><span class="n">list</span><span class="p">()</span><span class="o">.</span><span class="fm">__iter__</span><span class="p">()</span>
+        <span class="k">return</span> <span class="bp">self</span><span class="o">.</span><span class="n">matrix</span><span class="p">()</span><span class="o">.</span><span class="n">list</span><span class="p">()</span><span class="o">.</span><span class="fm">__iter__</span><span class="p">()</span>
 
 <div class="viewcode-block" id="ArithGroupElement.matrix">
 <a class="viewcode-back" href="../../arithmeticgroups.html#darmonpoints.arithgroup_element.ArithGroupElement.matrix">[docs]</a>
     <span class="k">def</span><span class="w"> </span><span class="nf">matrix</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">prec</span><span class="o">=-</span><span class="mi">1</span><span class="p">):</span>
+<span class="w">        </span><span class="sa">r</span><span class="sd">"""</span>
+<span class="sd">        The image of ``self`` under the `p`-adic embedding, with precision ``prec``.</span>
+
+<span class="sd">        The default ``prec = -1`` means the current precision of the embedding</span>
+<span class="sd">        of the group. It is resolved here, before calling the cached method</span>
+<span class="sd">        ``embed``: otherwise ``embed(-1)`` would cache the matrix computed at the</span>
+<span class="sd">        precision of its first call, and keep returning it after the precision</span>
+<span class="sd">        of the embedding has been raised (in the overconvergent lift, this capped</span>
+<span class="sd">        the moments at the 200 digits that ``BigArithGroup`` starts with).</span>
+<span class="sd">        """</span>
+        <span class="k">if</span> <span class="n">prec</span> <span class="o">==</span> <span class="o">-</span><span class="mi">1</span><span class="p">:</span>
+            <span class="k">try</span><span class="p">:</span>
+                <span class="n">prec</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">parent</span><span class="p">()</span><span class="o">.</span><span class="n">embedding_precision</span><span class="p">()</span>
+            <span class="k">except</span> <span class="ne">AttributeError</span><span class="p">:</span>  <span class="c1"># groups not attached to a BigArithGroup</span>
+                <span class="k">pass</span>
         <span class="k">return</span> <span class="bp">self</span><span class="o">.</span><span class="n">embed</span><span class="p">(</span><span class="n">prec</span><span class="p">)</span></div>
 
 

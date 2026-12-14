@@ -300,7 +300,13 @@
 <span class="kn">from</span><span class="w"> </span><span class="nn">.divisors</span><span class="w"> </span><span class="kn">import</span> <span class="n">Divisors</span><span class="p">,</span> <span class="n">DivisorsElement</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">.meromorphic</span><span class="w"> </span><span class="kn">import</span> <span class="o">*</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">.theta</span><span class="w"> </span><span class="kn">import</span> <span class="o">*</span>
-<span class="kn">from</span><span class="w"> </span><span class="nn">.util</span><span class="w"> </span><span class="kn">import</span> <span class="n">matrix_is_hyperbolic</span><span class="p">,</span> <span class="n">muted</span><span class="p">,</span> <span class="n">our_sqrt</span><span class="p">,</span> <span class="n">speed_up_padic_inversion</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">.util</span><span class="w"> </span><span class="kn">import</span> <span class="p">(</span>
+    <span class="n">is_infinity</span><span class="p">,</span>
+    <span class="n">matrix_is_hyperbolic</span><span class="p">,</span>
+    <span class="n">muted</span><span class="p">,</span>
+    <span class="n">our_sqrt</span><span class="p">,</span>
+    <span class="n">speed_up_padic_inversion</span><span class="p">,</span>
+<span class="p">)</span>
 
 <span class="n">infinity</span> <span class="o">=</span> <span class="n">Infinity</span>
 
@@ -979,17 +985,35 @@
 <div class="viewcode-block" id="SchottkyGroup.a_point">
 <a class="viewcode-back" href="../../highlevel.html#darmonpoints.schottky.SchottkyGroup.a_point">[docs]</a>
     <span class="k">def</span><span class="w"> </span><span class="nf">a_point</span><span class="p">(</span><span class="bp">self</span><span class="p">):</span>
+<span class="w">        </span><span class="sa">r</span><span class="sd">"""</span>
+<span class="sd">        Return a random point in the interior of the fundamental domain.</span>
+
+<span class="sd">        Points of negative valuation are avoided when possible: the generators</span>
+<span class="sd">        move a point z close to infinity with a loss of absolute precision of</span>
+<span class="sd">        about -2 * v(z), so such base points give low-precision divisors in</span>
+<span class="sd">        find_equivalent_divisor and in the theta functions built from them.</span>
+<span class="sd">        """</span>
         <span class="n">K</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">base_ring</span><span class="p">()</span>
+        <span class="n">pi</span> <span class="o">=</span> <span class="n">K</span><span class="o">.</span><span class="n">uniformizer</span><span class="p">()</span>
+        <span class="n">best</span> <span class="o">=</span> <span class="kc">None</span>
         <span class="n">n_iters</span> <span class="o">=</span> <span class="mi">0</span>
         <span class="k">while</span> <span class="n">n_iters</span> <span class="o">&lt;</span> <span class="mi">100</span><span class="p">:</span>
             <span class="n">n_iters</span> <span class="o">+=</span> <span class="mi">1</span>
             <span class="n">x</span> <span class="o">=</span> <span class="n">K</span><span class="o">.</span><span class="n">random_element</span><span class="p">()</span>
+            <span class="k">if</span> <span class="n">x</span> <span class="o">!=</span> <span class="mi">0</span> <span class="ow">and</span> <span class="n">x</span><span class="o">.</span><span class="n">valuation</span><span class="p">()</span> <span class="o">&lt;</span> <span class="mi">0</span><span class="p">:</span>
+                <span class="n">x</span> <span class="o">*=</span> <span class="n">pi</span> <span class="o">**</span> <span class="p">(</span><span class="o">-</span><span class="n">x</span><span class="o">.</span><span class="n">valuation</span><span class="p">())</span>
             <span class="k">try</span><span class="p">:</span>
                 <span class="n">x0</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">to_fundamental_domain</span><span class="p">(</span><span class="n">x</span><span class="p">)[</span><span class="mi">0</span><span class="p">]</span>
             <span class="k">except</span> <span class="ne">ValueError</span><span class="p">:</span>
                 <span class="k">continue</span>
-            <span class="k">if</span> <span class="bp">self</span><span class="o">.</span><span class="n">in_fundamental_domain</span><span class="p">(</span><span class="n">x0</span><span class="p">,</span> <span class="n">strict</span><span class="o">=</span><span class="kc">True</span><span class="p">):</span>
+            <span class="k">if</span> <span class="ow">not</span> <span class="bp">self</span><span class="o">.</span><span class="n">in_fundamental_domain</span><span class="p">(</span><span class="n">x0</span><span class="p">,</span> <span class="n">strict</span><span class="o">=</span><span class="kc">True</span><span class="p">):</span>
+                <span class="k">continue</span>
+            <span class="k">if</span> <span class="n">x0</span> <span class="o">==</span> <span class="mi">0</span> <span class="ow">or</span> <span class="n">x0</span><span class="o">.</span><span class="n">valuation</span><span class="p">()</span> <span class="o">&gt;=</span> <span class="mi">0</span><span class="p">:</span>
                 <span class="k">return</span> <span class="n">x0</span>
+            <span class="k">if</span> <span class="n">best</span> <span class="ow">is</span> <span class="kc">None</span> <span class="ow">or</span> <span class="n">x0</span><span class="o">.</span><span class="n">valuation</span><span class="p">()</span> <span class="o">&gt;</span> <span class="n">best</span><span class="o">.</span><span class="n">valuation</span><span class="p">():</span>
+                <span class="n">best</span> <span class="o">=</span> <span class="n">x0</span>
+        <span class="k">if</span> <span class="n">best</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span><span class="p">:</span>
+            <span class="k">return</span> <span class="n">best</span>
         <span class="k">raise</span> <span class="ne">RuntimeError</span><span class="p">(</span><span class="s2">"Reached maximum iterations (100)"</span><span class="p">)</span></div>
 
 
@@ -1119,15 +1143,45 @@
         <span class="c1"># Compute an equivalent divisor to D with proper support</span>
         <span class="c1"># We replace (a) with (a0) - (g z) + (z) for a0 and z in</span>
         <span class="c1"># the closure of the fundamental domain.</span>
+        <span class="c1">#</span>
+        <span class="c1"># A point P outside of the fundamental domain is replaced by the point</span>
+        <span class="c1"># P0 of the domain with P = w * P0. Often P0 is (mathematically) another</span>
+        <span class="c1"># point Q of D, as for D = (z) - (gamma z), and then the two must cancel.</span>
+        <span class="c1"># Numerically P0 is Q only up to the precision lost in the round trip,</span>
+        <span class="c1"># which can be most of it; as a different key of the divisor, P0 would</span>
+        <span class="c1"># not cancel against Q, and the theta functions would be built from, and</span>
+        <span class="c1"># evaluated at, a low-precision copy of Q (this made period matrices</span>
+        <span class="c1"># depend on the base point). So a reduced point is replaced by an equal</span>
+        <span class="c1"># point of D already in the domain, or by an equal reduced point of</span>
+        <span class="c1"># higher precision.</span>
         <span class="n">gens</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">_generators</span>
         <span class="n">wd</span> <span class="o">=</span> <span class="p">[</span><span class="mi">0</span> <span class="k">for</span> <span class="n">_</span> <span class="ow">in</span> <span class="nb">range</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">genus</span><span class="p">())]</span>
         <span class="n">Div</span> <span class="o">=</span> <span class="n">D</span><span class="o">.</span><span class="n">parent</span><span class="p">()</span>
         <span class="n">ans</span> <span class="o">=</span> <span class="n">Div</span><span class="p">([])</span>
+        <span class="n">reduced</span> <span class="o">=</span> <span class="p">[]</span>
         <span class="k">for</span> <span class="n">P</span><span class="p">,</span> <span class="n">n</span> <span class="ow">in</span> <span class="n">D</span><span class="p">:</span>
             <span class="n">P0</span><span class="p">,</span> <span class="n">new_wd</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">to_fundamental_domain</span><span class="p">(</span><span class="n">P</span><span class="p">)</span>
             <span class="k">for</span> <span class="n">i</span> <span class="ow">in</span> <span class="n">new_wd</span><span class="p">:</span>
                 <span class="n">wd</span><span class="p">[</span><span class="nb">abs</span><span class="p">(</span><span class="n">i</span><span class="p">)</span> <span class="o">-</span> <span class="mi">1</span><span class="p">]</span> <span class="o">+=</span> <span class="n">n</span> <span class="o">*</span> <span class="n">sgn</span><span class="p">(</span><span class="n">i</span><span class="p">)</span>
-            <span class="n">ans</span> <span class="o">+=</span> <span class="n">Div</span><span class="p">([(</span><span class="n">n</span><span class="p">,</span> <span class="n">P0</span><span class="p">)])</span>
+            <span class="n">reduced</span><span class="o">.</span><span class="n">append</span><span class="p">((</span><span class="n">n</span><span class="p">,</span> <span class="n">P0</span><span class="p">,</span> <span class="nb">len</span><span class="p">(</span><span class="n">new_wd</span><span class="p">)</span> <span class="o">&gt;</span> <span class="mi">0</span><span class="p">))</span>
+
+        <span class="k">def</span><span class="w"> </span><span class="nf">precision</span><span class="p">(</span><span class="n">x</span><span class="p">):</span>
+            <span class="k">try</span><span class="p">:</span>
+                <span class="k">return</span> <span class="n">x</span><span class="o">.</span><span class="n">precision_absolute</span><span class="p">()</span>
+            <span class="k">except</span> <span class="ne">AttributeError</span><span class="p">:</span>
+                <span class="k">return</span> <span class="n">Infinity</span>
+
+        <span class="c1"># Representatives: points that did not move first, then by precision.</span>
+        <span class="n">reps</span> <span class="o">=</span> <span class="p">[]</span>
+        <span class="k">for</span> <span class="n">n</span><span class="p">,</span> <span class="n">P0</span><span class="p">,</span> <span class="n">moved</span> <span class="ow">in</span> <span class="nb">sorted</span><span class="p">(</span><span class="n">reduced</span><span class="p">,</span> <span class="n">key</span><span class="o">=</span><span class="k">lambda</span> <span class="n">t</span><span class="p">:</span> <span class="p">(</span><span class="n">t</span><span class="p">[</span><span class="mi">2</span><span class="p">],</span> <span class="o">-</span><span class="n">precision</span><span class="p">(</span><span class="n">t</span><span class="p">[</span><span class="mi">1</span><span class="p">]))):</span>
+            <span class="k">if</span> <span class="n">is_infinity</span><span class="p">(</span><span class="n">P0</span><span class="p">):</span>
+                <span class="n">ans</span> <span class="o">+=</span> <span class="n">Div</span><span class="p">([(</span><span class="n">n</span><span class="p">,</span> <span class="n">P0</span><span class="p">)])</span>
+                <span class="k">continue</span>
+            <span class="n">Q</span> <span class="o">=</span> <span class="nb">next</span><span class="p">((</span><span class="n">Q</span> <span class="k">for</span> <span class="n">Q</span> <span class="ow">in</span> <span class="n">reps</span> <span class="k">if</span> <span class="n">Q</span> <span class="o">==</span> <span class="n">P0</span><span class="p">),</span> <span class="kc">None</span><span class="p">)</span>
+            <span class="k">if</span> <span class="n">Q</span> <span class="ow">is</span> <span class="kc">None</span><span class="p">:</span>
+                <span class="n">reps</span><span class="o">.</span><span class="n">append</span><span class="p">(</span><span class="n">P0</span><span class="p">)</span>
+                <span class="n">Q</span> <span class="o">=</span> <span class="n">P0</span>
+            <span class="n">ans</span> <span class="o">+=</span> <span class="n">Div</span><span class="p">([(</span><span class="n">n</span><span class="p">,</span> <span class="n">Q</span><span class="p">)])</span>
         <span class="k">for</span> <span class="n">i</span><span class="p">,</span> <span class="p">(</span><span class="n">g</span><span class="p">,</span> <span class="n">e</span><span class="p">)</span> <span class="ow">in</span> <span class="nb">enumerate</span><span class="p">(</span><span class="nb">zip</span><span class="p">(</span><span class="n">gens</span><span class="p">,</span> <span class="n">wd</span><span class="p">)):</span>
             <span class="k">if</span> <span class="n">e</span> <span class="o">==</span> <span class="mi">0</span><span class="p">:</span>
                 <span class="k">continue</span>
