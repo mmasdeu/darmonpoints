@@ -29,7 +29,7 @@ from sage.structure.unique_representation import UniqueRepresentation
 from .divisors import Divisors, DivisorsElement
 from .meromorphic import *
 from .theta import *
-from .util import matrix_is_hyperbolic, muted, our_sqrt, speed_up_padic_inversion
+from .util import is_infinity, matrix_is_hyperbolic, muted, our_sqrt, speed_up_padic_inversion
 
 infinity = Infinity
 
@@ -602,17 +602,35 @@ class SchottkyGroup(SchottkyGroup_abstract):
         return ans
 
     def a_point(self):
+        r"""
+        Return a random point in the interior of the fundamental domain.
+
+        Points of negative valuation are avoided when possible: the generators
+        move a point z close to infinity with a loss of absolute precision of
+        about -2 * v(z), so such base points give low-precision divisors in
+        find_equivalent_divisor and in the theta functions built from them.
+        """
         K = self.base_ring()
+        pi = K.uniformizer()
+        best = None
         n_iters = 0
         while n_iters < 100:
             n_iters += 1
             x = K.random_element()
+            if x != 0 and x.valuation() < 0:
+                x *= pi ** (-x.valuation())
             try:
                 x0 = self.to_fundamental_domain(x)[0]
             except ValueError:
                 continue
-            if self.in_fundamental_domain(x0, strict=True):
+            if not self.in_fundamental_domain(x0, strict=True):
+                continue
+            if x0 == 0 or x0.valuation() >= 0:
                 return x0
+            if best is None or x0.valuation() > best.valuation():
+                best = x0
+        if best is not None:
+            return best
         raise RuntimeError("Reached maximum iterations (100)")
 
     def find_point(self, gamma, eps=1, idx=None, check=True):
@@ -721,15 +739,45 @@ Try with a quadratic (ramified) extension."
         # Compute an equivalent divisor to D with proper support
         # We replace (a) with (a0) - (g z) + (z) for a0 and z in
         # the closure of the fundamental domain.
+        #
+        # A point P outside of the fundamental domain is replaced by the point
+        # P0 of the domain with P = w * P0. Often P0 is (mathematically) another
+        # point Q of D, as for D = (z) - (gamma z), and then the two must cancel.
+        # Numerically P0 is Q only up to the precision lost in the round trip,
+        # which can be most of it; as a different key of the divisor, P0 would
+        # not cancel against Q, and the theta functions would be built from, and
+        # evaluated at, a low-precision copy of Q (this made period matrices
+        # depend on the base point). So a reduced point is replaced by an equal
+        # point of D already in the domain, or by an equal reduced point of
+        # higher precision.
         gens = self._generators
         wd = [0 for _ in range(self.genus())]
         Div = D.parent()
         ans = Div([])
+        reduced = []
         for P, n in D:
             P0, new_wd = self.to_fundamental_domain(P)
             for i in new_wd:
                 wd[abs(i) - 1] += n * sgn(i)
-            ans += Div([(n, P0)])
+            reduced.append((n, P0, len(new_wd) > 0))
+
+        def precision(x):
+            try:
+                return x.precision_absolute()
+            except AttributeError:
+                return Infinity
+
+        # Representatives: points that did not move first, then by precision.
+        reps = []
+        for n, P0, moved in sorted(reduced, key=lambda t: (t[2], -precision(t[1]))):
+            if is_infinity(P0):
+                ans += Div([(n, P0)])
+                continue
+            Q = next((Q for Q in reps if Q == P0), None)
+            if Q is None:
+                reps.append(P0)
+                Q = P0
+            ans += Div([(n, Q)])
         for i, (g, e) in enumerate(zip(gens, wd)):
             if e == 0:
                 continue
