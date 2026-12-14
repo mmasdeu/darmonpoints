@@ -580,6 +580,18 @@ def integrate_H1(
             resmul *= newresmul
     if fast is not None:
         resadd += _finish_pairing(fast)
+    # With moments in OCVn (moment m known modulo p^(n - m), n = depth - 1),
+    # term m of the pairing is known modulo p^(n - v_p(m)) (it is divided by
+    # m): the integral is right to n - floor(log_p(n)) digits. Label it so.
+    try:
+        from .ocmodule import OCVn
+
+        V = cocycle.parent().coefficient_module()
+        if isinstance(V, OCVn) and V._depth > 1 and not G.use_shapiro():
+            n = ZZ(V._depth - 1)
+            resadd = resadd.add_bigoh(n - n.exact_log(Cp.prime()))
+    except AttributeError:
+        pass
     if not multiplicative:
         return resadd, resval, resmul if return_valuation else resadd
     else:

@@ -1,3 +1,4 @@
+import warnings
 from itertools import product
 
 from sage.arith.misc import fundamental_discriminant
@@ -5,7 +6,11 @@ from sage.geometry.hyperbolic_space.hyperbolic_interface import HyperbolicPlane
 from sage.modular.pollack_stevens.manin_map import *
 
 from darmonpoints.arithgroup import angle_sign, intersect_geodesic_arcs
-from darmonpoints.cohomology_arithmetic import ArithAction, CohArbitrary
+from darmonpoints.cohomology_arithmetic import (
+    ArithAction,
+    CohArbitrary,
+    lift_guard_digits,
+)
 from darmonpoints.homology import *
 
 # from darmonpoints.ocmodule import AddMeromorphicFunctions
@@ -415,6 +420,19 @@ class OverconvergentDVCocycle(SageObject):
         :func:`darmonpoints.moments.power_sums_many`. The values are
         principal units, recovered with the exponential.
 
+        The points of the cycle may be known to less than the precision `n`
+        of the logarithms (the construction of a cycle can lose a few
+        digits); let `n' < n` be the smallest absolute precision of the
+        points. The points are then lifted to precision `n` and the values
+        returned with precision `n' + 1 - c` instead of `n - c`: an error
+        `\epsilon` in `P` changes `z = p h^{-1} P` by about
+        `p \det(h) \epsilon / (\gamma P + \delta)^2`, where
+        `(\gamma, \delta)` is the second row of the matrix of `h^{-1}`; its
+        entries are integral and `\gamma P + \delta` is a unit (or the
+        computation raises), so this has valuation at least
+        `v(\epsilon) + 1`, and every power `z^m` changes by an element of
+        valuation at least `n' + 1`.
+
         Raise ``AttributeError`` if the logarithms are not available, and
         ``ValueError`` (or ``ZeroDivisionError``) if some point is not of the
         expected form.
@@ -436,6 +454,13 @@ class OverconvergentDVCocycle(SageObject):
             t0, t1 = ZZ(st.get((1, 1, 0), 0)), ZZ(st.get((1, 1, 1), 0))
         else:
             t0, t1 = ZZ(0), ZZ(0)
+        # The precision of the points
+        npts = n
+        for g, D in theta:
+            for P, _ in D:
+                npts = min(npts, K(P).precision_absolute())
+        if npts + 1 <= c:
+            raise ValueError("Not enough precision")
         divisors = []
         tasks = [[] for _ in range(ng)]
         mats = {}
@@ -444,7 +469,10 @@ class OverconvergentDVCocycle(SageObject):
             ns = [ZZ(m) for _, m in pts]
             if sum(ns) != 0:
                 raise ValueError("The divisors of the cycle must have degree zero")
-            xs = [I._coords(K(P)) for P, _ in pts]
+            if npts < n:
+                xs = [I._coords(K(P).lift_to_precision(n)) for P, _ in pts]
+            else:
+                xs = [I._coords(K(P)) for P, _ in pts]
             kdiv = len(divisors)
             divisors.append((xs, ns))
             x = g if g.parent() is GGp else GGp(g)
@@ -489,6 +517,8 @@ class OverconvergentDVCocycle(SageObject):
                         tot[0] += xm[0] * sm[0] + t0 * w
                         tot[1] += xm[0] * sm[1] + xm[1] * sm[0] + t1 * w
             logJ = O.element([o % N for o in tot], n) / p**c
+            if npts < n:
+                logJ = logJ.add_bigoh(npts + 1 - c)
             ans.append(logJ.exp())
         return tuple(ans)
 
@@ -506,13 +536,14 @@ class OverconvergentDVCocycle(SageObject):
     def _evaluate_at_cycle(self, theta):
         try:
             return self._evaluate_at_cycle_log(theta)
-        except (
-            AttributeError,
-            ValueError,
-            TypeError,
-            ZeroDivisionError,
-            NotImplementedError,
-        ) as e:
+        except (ValueError, ZeroDivisionError) as e:
+            # The logarithms are available, but not usable on this cycle:
+            # the evaluation word by word is much slower, say so.
+            warnings.warn(
+                "Not using logarithms to evaluate at the cycle (%s); "
+                "evaluating word by word, which is much slower" % e
+            )
+        except (AttributeError, TypeError, NotImplementedError) as e:
             verbose("Not using logarithms to evaluate at the cycle (%s)" % e)
         p = self.G.prime()
         ans_odd = 1
@@ -654,9 +685,20 @@ def darmon_vonk_point(
     parity="all",
     degree_bound=8,
     outfile=None,
+    guard=None,
     **kwargs,
 ):
     r"""
+    The values are computed with ``prec + guard`` digits and returned with
+    precision ``prec``: the evaluation of the lifted cocycle divides its
+    scaled logarithms by `p^c`, `p^c` larger than the precision `n` of the
+    cocycle, so that its values are right to `n - c` digits. The default
+    ``guard=None`` takes the smallest ``guard`` with
+    ``prec + guard - c >= prec`` (see
+    :func:`darmonpoints.cohomology_arithmetic.lift_guard_digits`) when the
+    base field is `\QQ`, and ``0`` otherwise; ``guard=0`` returns values
+    right to ``prec - c`` digits, labelled so.
+
     EXAMPLES ::
 
     The invariant is only defined up to a root of unity, so the polynomial
@@ -688,8 +730,14 @@ def darmon_vonk_point(
         )
         outfile = outfile.replace("/", "div")
         outfile = "/tmp/darmonvonkpoint_" + outfile
+    if guard is None:
+        try:
+            guard = lift_guard_digits(ZZ(p), prec)
+        except TypeError:
+            guard = 0
+    inner_prec = prec + guard
     if working_prec is None:
-        working_prec = prec
+        working_prec = inner_prec
 
     max_degree = kwargs.get("max_degree", 16)
 
@@ -733,11 +781,11 @@ def darmon_vonk_point(
                 if G is None:
                     fwrite("# Initializing S-arithmetic group...", outfile)
                     G = darmon_vonk_group(p, DB, magma=magma, outfile=None, **kwargs)
-                G.get_embedding(2 * prec)
+                G.get_embedding(max(2 * prec, inner_prec))
                 Phi = darmon_vonk_overconvergent_cocycle(
                     G,
                     D1,
-                    prec,
+                    inner_prec,
                     lift=False,
                     extra_conductor=extra_conductor_1,
                     outfile=outfile,
@@ -801,7 +849,7 @@ def darmon_vonk_point(
             continue
     if needs_lift:
         fwrite("# Lifting cocycle...", outfile)
-        Phi.improve(prec)
+        Phi.improve(inner_prec)
 
     if parity == "all":
         parity_list = ["+", "-", "even", "odd"]
