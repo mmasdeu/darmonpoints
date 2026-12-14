@@ -29,7 +29,13 @@ from sage.structure.unique_representation import UniqueRepresentation
 from .divisors import Divisors, DivisorsElement
 from .meromorphic import *
 from .theta import *
-from .util import is_infinity, matrix_is_hyperbolic, muted, our_sqrt, speed_up_padic_inversion
+from .util import (
+    is_infinity,
+    matrix_is_hyperbolic,
+    muted,
+    our_sqrt,
+    speed_up_padic_inversion,
+)
 
 infinity = Infinity
 
