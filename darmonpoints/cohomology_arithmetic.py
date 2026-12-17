@@ -78,6 +78,7 @@ from sage.structure.parent import Parent
 from sage.structure.sage_object import SageObject, load, save
 from sage.structure.unique_representation import UniqueRepresentation
 
+from .arithgroup_io import MagmaForbiddenError
 from .cohomology_abstract import *
 from .ocbianchi import BianchiDistributions, left_ps_adjuster
 from .ocmodule import OCVn, our_adjuster, ps_adjuster
@@ -2067,6 +2068,34 @@ def get_cocycle_from_elliptic_curve(Coh, E, sign=1, use_magma=True, **kwargs):
 
 
 def get_rational_cocycle_from_ap(Coh, getap, sign=1, use_magma=True, **kwargs):
+    r"""
+    The cocycle with Hecke eigenvalues ``getap(q)`` at the good primes and
+    sign ``sign`` at infinity: the integral generator of the intersection of
+    the kernels of `T_\infty - \mathrm{sign}` and `T_q - a_q`, for
+    increasing primes `q` until it has dimension one.
+
+    A prime whose Hecke matrix cannot be computed (``RuntimeError``) is
+    skipped, but not when Magma is needed and forbidden
+    (:class:`darmonpoints.arithgroup_io.MagmaForbiddenError`): then every
+    prime would be skipped and the loop would never end.
+
+    TESTS::
+
+        sage: from darmonpoints.sarithgroup import BigArithGroup
+        sage: from darmonpoints.cohomology_arithmetic import ArithCoh, get_rational_cocycle_from_ap
+        sage: from darmonpoints.arithgroup_io import MagmaForbiddenError
+        sage: G = BigArithGroup(5, 6, 1, base=QQ, use_shapiro=False, outfile='/tmp/darmonpoints.tmp')
+        sage: Coh = ArithCoh(G)
+        sage: def hm(l, use_magma=True, g0=None):
+        ....:     if l == oo:
+        ....:         return matrix(QQ, Coh.dimension(), Coh.dimension(), 1)
+        ....:     raise MagmaForbiddenError("Magma is needed here")
+        sage: Coh.hecke_matrix = hm
+        sage: get_rational_cocycle_from_ap(Coh, lambda q: 0)
+        Traceback (most recent call last):
+        ...
+        darmonpoints.arithgroup_io.MagmaForbiddenError: Magma is needed here
+    """
     F = Coh.group().base_ring()
     if F.signature()[1] == 0 or (
         F.signature() == (0, 1) and "G" not in Coh.group()._grouptype
@@ -2100,6 +2129,10 @@ def get_rational_cocycle_from_ap(Coh, getap, sign=1, use_magma=True, **kwargs):
                         ).transpose()
                         - ap
                     ).kernel()
+                except MagmaForbiddenError:
+                    # A RuntimeError, but skipping it would skip every prime
+                    # and never end: call with use_magma=False instead
+                    raise
                 except RuntimeError:
                     continue
                 K = K.intersection(K1)
@@ -2155,6 +2188,8 @@ def get_rational_cocycle(
                         .transpose()
                         .change_ring(QQ)
                     )
+                except MagmaForbiddenError:
+                    raise
                 except (RuntimeError, TypeError) as e:
                     verbose("error_reported by hecke_matrix: %s" % e)
                     continue
@@ -2284,6 +2319,8 @@ def get_twodim_cocycle(
                         .transpose()
                         .change_ring(QQ)
                     )
+                except MagmaForbiddenError:
+                    raise
                 except (RuntimeError, TypeError) as e:
                     verbose(
                         "Skipping qq (=%s) because Hecke matrix could not be computed..."
